@@ -1,4 +1,5 @@
 import AppKit
+import QuartzCore
 import SwiftUI
 
 enum RailEdge: String { case left, right, bottom }
@@ -9,7 +10,7 @@ private final class RailSurface: NSView {
     override var isFlipped: Bool { true }
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let area { removeTrackingArea(area) }
+        guard area == nil else { return }
         let tracking = NSTrackingArea(rect:.zero, options:[.activeAlways,.inVisibleRect,.mouseEnteredAndExited],owner:self)
         addTrackingArea(tracking)
         area = tracking
@@ -140,7 +141,7 @@ private final class RailButton: NSButton {
     private var tracking: NSTrackingArea?
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking { removeTrackingArea(tracking) }
+        guard tracking == nil else { return }
         let area = NSTrackingArea(rect:.zero,options:[.activeAlways,.inVisibleRect,.mouseEnteredAndExited],owner:self)
         addTrackingArea(area)
         tracking = area
@@ -185,8 +186,10 @@ private final class SlotMenuItem: NSMenuItem {
     private let handle = NSImageView()
     private var restingFrame = NSRect.zero
     private var expandedFrame = NSRect.zero
-    private var progress: CGFloat = 0
-    private var transition: Timer?
+    private var pose = RailMotion.Pose(.zero)
+    private var motion: RailMotion?
+    private var began: CFTimeInterval = 0
+    private var transition: CADisplayLink?
     private let contents = FlippedList()
     private let scroll = NSScrollView()
     private let rows = FlippedList()
@@ -253,6 +256,8 @@ private final class SlotMenuItem: NSMenuItem {
         handle.identifier = NSUserInterfaceItemIdentifier("aside-swift")
         handle.setAccessibilityElement(true)
         handle.setAccessibilityLabel("Aside. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off. Shift-click to send context to an agent.")
+        window.surface.clipsToBounds = true
+        contents.wantsLayer = true
         window.surface.addSubview(window.backdrop)
         window.surface.addSubview(contents)
         window.surface.addSubview(handle)
@@ -290,8 +295,10 @@ private final class SlotMenuItem: NSMenuItem {
             self?.dragRow(id,event:event,finished:finished)
         }
         window.beganDrag = { [weak self] in
-            self?.hoverWork?.cancel()
-            self?.dragOrigin = self?.window.frame.origin
+            guard let self else { return }
+            hoverWork?.cancel()
+            finishTransition()
+            dragOrigin = window.frame.origin
         }
         window.moveDrag = { [weak self] delta in
             guard let self, let start = dragOrigin else { return }
@@ -306,6 +313,7 @@ private final class SlotMenuItem: NSMenuItem {
 
     private func dragRow(_ id:String,event:NSEvent,finished:Bool) {
         guard detailsVisible else { return }
+        if !reordering { finishTransition() }
         reordering = true
         hoverWork?.cancel()
         let location = event.locationInWindow
@@ -554,53 +562,74 @@ private final class SlotMenuItem: NSMenuItem {
     func setExpanded(_ value:Bool,animated:Bool = true) {
         if !value { keyboardOpened = false }
         guard detailsVisible != value || (!animated && transition != nil) else { return }
-        transition?.invalidate()
-        transition = nil
         detailsVisible = value
         resetIdleTimer()
         if !keyboardOpened { mark(value ? ordered.first?.entry.id : nil) }
         else { mark(selectedID) }
-        let target: CGFloat = value ? 1 : 0
-        let start = progress
-        let animate = animated && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion && start != target
-        if !animate { progress = target }
+        let animate = animated && window.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if animate {
+            if transition == nil {
+                let link = window.displayLink(target:self, selector:#selector(advance(_:)))
+                transition = link
+                link.add(to:.main,forMode:.common)
+            }
+        } else {
+            stopTransition()
+        }
         update()
         detailsChanged()
-        guard animate else { return }
-        let began = ProcessInfo.processInfo.systemUptime
-        let duration = 0.24 * Double(abs(target - start))
-        let timer = Timer(timeInterval:1.0/60, repeats:true) { [weak self] timer in
-            MainActor.assumeIsolated {
-                guard let self else { timer.invalidate(); return }
-                let t = min(1, (ProcessInfo.processInfo.systemUptime - began) / duration)
-                self.progress = start + (target - start) * t * t * (3 - 2*t)
-                self.layoutSurface()
-                if t >= 1 { timer.invalidate(); self.transition = nil }
-            }
-        }
-        transition = timer
-        RunLoop.main.add(timer,forMode:.common)
+    }
+
+    private func stopTransition() {
+        transition?.invalidate()
+        transition = nil
+        motion = nil
+    }
+
+    private var destination: NSRect { detailsVisible ? expandedFrame : restingFrame }
+
+    private func finishTransition() {
+        guard transition != nil else { return }
+        stopTransition()
+        pose = RailMotion.Pose(destination)
+        layoutSurface()
+    }
+
+    @objc private func advance(_ link: CADisplayLink) {
+        guard link === transition else { return }
+        guard let motion else { finishTransition(); return }
+        let elapsed = link.targetTimestamp - began
+        if elapsed >= motion.duration { finishTransition(); return }
+        pose = motion.sample(elapsed)
+        layoutSurface()
     }
 
     private func layoutSurface() {
-        let t = progress
-        func blend(_ a:CGFloat,_ b:CGFloat) -> CGFloat { a + (b-a)*t }
-        let frame = NSRect(x:blend(restingFrame.minX,expandedFrame.minX),
-                           y:blend(restingFrame.minY,expandedFrame.minY),
-                           width:blend(restingFrame.width,expandedFrame.width),
-                           height:blend(restingFrame.height,expandedFrame.height))
-        if window.frame != frame { window.setFrame(frame,display:true) }
+        // Keep the input region tight and commit glass, glyph and content together.
+        let rect = pose.frame
+        let frame = NSRect(x:rect.minX.rounded(),y:rect.minY.rounded(),
+                           width:rect.maxX.rounded()-rect.minX.rounded(),
+                           height:rect.maxY.rounded()-rect.minY.rounded())
+        let t = max(0,min(1,(rect.width-restingFrame.width)/(expandedFrame.width-restingFrame.width)))
+        let reveal = min(1,max(0,(t-0.34)/0.6))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        if window.frame != frame { window.setFrame(frame,display:false) }
         window.backdrop.frame = window.surface.bounds
-        let radius = blend(13,19)
+        let radius = min(frame.height/2,13 + 6*t + 8*sin(.pi*t))
         if #available(macOS 26,*), let glass = window.backdrop as? NSGlassEffectView {
             glass.cornerRadius = radius
         } else { window.backdrop.layer?.cornerRadius = radius }
         handle.frame = NSRect(x:restingFrame.midX-frame.minX-13,y:frame.maxY-restingFrame.midY-13,width:26,height:26)
-        handle.alphaValue = max(0,1-3*t)
+        handle.alphaValue = max(0,1-t/0.55)
         handle.isHidden = handle.alphaValue == 0
-        contents.alphaValue = max(0,(t-0.58)/0.42)
-        contents.isHidden = t == 0
-        window.hasShadow = t > 0
+        // The text stays at its final screen position as the glass reveals it.
+        contents.frame = NSRect(x:expandedFrame.minX-frame.minX,y:frame.maxY-expandedFrame.maxY,
+                                width:expandedFrame.width,height:expandedFrame.height)
+        contents.alphaValue = reveal*reveal*(3-2*reveal)
+        contents.isHidden = reveal == 0
+        if window.hasShadow != (t > 0) { window.hasShadow = t > 0 }
     }
 
     private func screenID(_ screen:NSScreen) -> String? {
@@ -623,7 +652,7 @@ private final class SlotMenuItem: NSMenuItem {
     }
 
     func show() { if keepOpen { setExpanded(true) }; update(); if !window.isVisible { window.orderFrontRegardless() } }
-    func hide() { clearPairPreview(); awaitingPointerEntry = false; reordering = false; insertionLine.removeFromSuperview(); budgetPopover?.performClose(nil); hoverWork?.cancel(); window.orderOut(nil); setExpanded(false) }
+    func hide() { clearPairPreview(); awaitingPointerEntry = false; reordering = false; insertionLine.removeFromSuperview(); budgetPopover?.performClose(nil); hoverWork?.cancel(); window.orderOut(nil); setExpanded(false,animated:false) }
 
     private func label(_ value:String,size:CGFloat,weight:NSFont.Weight = .regular,secondary:Bool = false) -> NSTextField {
         let field = NSTextField(labelWithString:value)
@@ -655,13 +684,19 @@ private final class SlotMenuItem: NSMenuItem {
             let x = bottom ? min(bounds.maxX-size.width,max(bounds.minX,area.minX+area.width*fraction-size.width/2))
                            : edge == .left ? bounds.minX : bounds.maxX-size.width
             let y = bottom ? bounds.minY : min(bounds.maxY-size.height,max(bounds.minY,area.minY+area.height*fraction+tile/2-size.height))
-            return NSPoint(x:x,y:y)
+            return NSPoint(x:x.rounded(),y:y.rounded())
         }
         let restingSize = NSSize(width:tile,height:tile)
         let expandedSize = NSSize(width:cardWidth,height:cardHeight)
         restingFrame = NSRect(origin:origin(restingSize),size:restingSize)
         expandedFrame = NSRect(origin:origin(expandedSize),size:expandedSize)
-        contents.frame = NSRect(origin:.zero,size:expandedSize)
+        if transition == nil {
+            pose = RailMotion.Pose(destination)
+        } else if motion?.target != destination {
+            // A budget or window update can change the endpoint mid-flight.
+            motion = RailMotion(start:pose,target:destination,opening:detailsVisible)
+            began = CACurrentMediaTime()
+        }
         layoutSurface()
         guard detailsVisible else { return }
         holdButton.frame = NSRect(x:cardWidth-65,y:3,width:28,height:26)

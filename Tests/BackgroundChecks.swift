@@ -8,10 +8,44 @@ import CoreGraphics
         let home = fm.temporaryDirectory.appendingPathComponent("aside-check-" + UUID().uuidString)
         try fm.createDirectory(at:home,withIntermediateDirectories:true)
         defer { try? fm.removeItem(at:home) }
+        railMotion()
         try receiptsAndCrops()
         try budgets(home)
         try reports(home)
         try await canvas(home)
+    }
+
+    private static func railMotion() {
+        for (tile,card) in [
+            (CGRect(x:5,y:600,width:36,height:36),CGRect(x:5,y:216,width:244,height:420)),
+            (CGRect(x:1399,y:600,width:36,height:36),CGRect(x:1191,y:216,width:244,height:420)),
+            (CGRect(x:702,y:5,width:36,height:36),CGRect(x:598,y:5,width:244,height:420)),
+            (CGRect(x:-41,y:20,width:36,height:36),CGRect(x:-249,y:5,width:244,height:420))
+        ] {
+            for opening in [true,false] {
+                let from = opening ? tile : card
+                let to = opening ? card : tile
+                let motion = RailMotion(start:.init(from),target:to,opening:opening)
+                precondition(motion.sample(0).frame == from)
+                precondition(motion.sample(motion.duration).frame == to)
+                precondition(motion.sample(1).frame == to)
+                for hz in [60,120] {
+                    for i in 1...Int(motion.duration*Double(hz)) {
+                        let pose = motion.sample(Double(i)/Double(hz))
+                        let frame = pose.frame
+                        precondition(frame.insetBy(dx:-1,dy:-1).contains(tile))
+                        precondition(card.insetBy(dx:-1,dy:-1).contains(frame))
+                        let reverse = RailMotion(start:pose,target:from,opening:!opening)
+                        precondition(reverse.sample(0).frame == frame)
+                        let next = reverse.sample(0.000001)
+                        precondition(abs(next.left.velocity-pose.left.velocity) < 1)
+                        precondition(abs(next.top.velocity-pose.top.velocity) < 1)
+                        precondition(reverse.sample(reverse.duration).frame == from)
+                    }
+                }
+            }
+        }
+        print("Verified rail geometry and reversals at 60 and 120 Hz.")
     }
 
     private static func receiptsAndCrops() throws {
