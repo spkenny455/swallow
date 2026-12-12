@@ -18,7 +18,7 @@ import UserNotifications
     private var edgeObservers = Set<AnyCancellable>()
     private var status: NSStatusItem!
     lazy var menuMark: NSImage? = {
-        guard let image = NSImage(named:"AsideFold")?.copy() as? NSImage else { return nil }
+        guard let image = NSImage(named:"AsideSwiftMenu")?.copy() as? NSImage else { return nil }
         image.size = NSSize(width:19,height:19)
         image.isTemplate = true
         image.accessibilityDescription = "Aside"

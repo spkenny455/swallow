@@ -248,9 +248,9 @@ private final class SlotMenuItem: NSMenuItem {
         search.imagePosition = .imageOnly
         search.contentTintColor = .secondaryLabelColor
         search.toolTip = "Search windows, apps and files"
-        handle.image = NSImage(named:"AsideFold")
+        handle.image = NSImage(named:"AsideSwift")
         handle.imageScaling = .scaleProportionallyUpOrDown
-        handle.identifier = NSUserInterfaceItemIdentifier("aside-fold")
+        handle.identifier = NSUserInterfaceItemIdentifier("aside-swift")
         handle.setAccessibilityElement(true)
         handle.setAccessibilityLabel("Aside. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off. Shift-click to send context to an agent.")
         window.surface.addSubview(window.backdrop)

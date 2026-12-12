@@ -234,7 +234,7 @@ struct SelectionChat: View {
     private var sidebar: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:9) {
-                if let mark = NSImage(named:"AsideFold") { Image(nsImage:mark).resizable().frame(width:24,height:24) }
+                if let mark = NSImage(named:"AsideSwift") { Image(nsImage:mark).resizable().frame(width:24,height:24) }
                 Text("Aside").font(.system(size:19,weight:.semibold))
             }.padding(.bottom,8)
             if picker.page == .conversations {

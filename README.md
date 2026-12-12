@@ -1,3 +1,5 @@
+<img src="Resources/AsideSwift.svg" alt="Aside Swift" width="64" height="64">
+
 # Aside
 
 Aside is a native macOS menu bar utility. It combines a floating window rail, Spotlight search, a local drawing canvas, live window previews and handoff to existing agent conversations. Its local commands use deterministic parsing. There is no bundled model.

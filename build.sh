@@ -19,7 +19,7 @@ stage=$(mktemp -d "$PWD/build/staging.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
 app="$stage/Aside.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp Resources/AsideFold.svg Resources/Aside.icns Resources/Zstandard-LICENSE.txt "$app/Contents/Resources/"
+cp Resources/AsideSwift.svg Resources/AsideSwiftMenu.svg Resources/Aside.icns Resources/Zstandard-LICENSE.txt "$app/Contents/Resources/"
 zstd_prefix="${ZSTD_PREFIX:-$(brew --prefix zstd)}"
 swiftc -I CZstd -Xcc "-I$zstd_prefix/include" "$zstd_prefix/lib/libzstd.a" -swift-version 5 -O -module-cache-path "$PWD/build/module-cache" "$@" -o "$app/Contents/MacOS/Siderail"
 cp Info.plist "$app/Contents/Info.plist"
