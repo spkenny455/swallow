@@ -1,0 +1,252 @@
+import AppKit
+import ScreenCaptureKit
+import UniformTypeIdentifiers
+import ImageIO
+
+/// All frames here are in Quartz global points (origin at the primary display's upper left).
+struct PickTarget {
+    let pid: pid_t
+    let bundle: String?
+    let app: String
+    let windowID: CGWindowID
+    let windowFrame: CGRect
+    let windowTitle: String
+    let frame: CGRect
+    let role: String
+    let element: AXUIElement?
+    let window: AXUIElement?
+    let protected: Bool
+}
+
+struct ScreenContext {
+    let target: PickTarget
+    let fields: [(String,String)]
+    var image: CGImage?
+    var imageStatus = ""
+}
+
+/// A snapshot contains only captured values. Inspecting an earlier message never queries its source app.
+struct SelectionAttachment {
+    let app: String
+    let bundle: String?
+    let windowTitle: String
+    let windowID: CGWindowID
+    let bounds: CGRect
+    let role: String
+    let fields: [(String,String)]
+    let image: CGImage?
+    let imageStatus: String
+
+    var fileName: String?
+    var fileText: String?
+
+    init(canvas:CGImage,notes:String) {
+        app = "Aside Canvas"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
+        role = notes.isEmpty ? "Canvas image" : "Canvas image and notes"
+        image = canvas; fields = []; imageStatus = ""
+        fileName = "Canvas selection.png"
+        fileText = notes.isEmpty ? nil : notes
+    }
+
+    init(file url:URL) throws {
+        let info = try url.resourceValues(forKeys:[.isRegularFileKey,.contentTypeKey])
+        guard info.isRegularFile == true else { throw CocoaError(.fileReadUnsupportedScheme) }
+        fileName = url.lastPathComponent
+        app = "File"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
+        fields = []; imageStatus = ""
+        if info.contentType?.conforms(to:.image) == true {
+            guard let source = CGImageSourceCreateWithURL(url as CFURL,nil),
+                  let bitmap = CGImageSourceCreateImageAtIndex(source,0,nil) else { throw CocoaError(.fileReadCorruptFile) }
+            role = "Image"; image = bitmap
+        } else {
+            guard let content = try? String(contentsOf:url,encoding:.utf8), !content.contains("\0") else {
+                throw NSError(domain:"Aside.Attachments",code:1,userInfo:[NSLocalizedDescriptionKey:"Choose a text file or an image."])
+            }
+            role = "Text contents"; image = nil; fileText = content
+        }
+    }
+
+    init(_ context:ScreenContext) {
+        let target = context.target
+        app = target.app
+        bundle = target.bundle
+        windowTitle = target.windowTitle
+        windowID = target.windowID
+        bounds = target.frame
+        role = target.role
+        fields = context.fields
+        image = context.image
+        imageStatus = context.imageStatus
+    }
+
+    var title: String {
+        if let fileName { return fileName }
+        for key in ["Label","Selected text","Description","Value","Page","Document"] {
+            if let value = fields.first(where:{ $0.0 == key })?.1 {
+                return String(value.prefix(120)).split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
+            }
+        }
+        return windowTitle.isEmpty ? role.capitalized : windowTitle
+    }
+}
+
+struct SelectionMessage: Identifiable {
+    let id = UUID()
+    let text: String
+    let attachments: [SelectionAttachment]
+}
+
+enum ScreenInspector {
+    private static func attribute(_ name:String,_ node:AXUIElement) -> CFTypeRef? {
+        var result: CFTypeRef?
+        return AXUIElementCopyAttributeValue(node,name as CFString,&result) == .success ? result : nil
+    }
+    private static func string(_ name:String,_ node:AXUIElement) -> String? {
+        let value = attribute(name,node)
+        let text = (value as? String) ?? (value as? URL)?.absoluteString ?? (value as? NSNumber)?.stringValue
+        guard let clean = text?.trimmingCharacters(in:.whitespacesAndNewlines), !clean.isEmpty else { return nil }
+        return String(clean.prefix(16000))
+    }
+    private static func element(_ name:String,_ node:AXUIElement) -> AXUIElement? {
+        guard let v = attribute(name,node), CFGetTypeID(v) == AXUIElementGetTypeID() else { return nil }
+        return (v as! AXUIElement)
+    }
+    private static func frame(_ node:AXUIElement) -> CGRect? {
+        var position = CGPoint.zero, size = CGSize.zero
+        guard let p = attribute(kAXPositionAttribute,node), CFGetTypeID(p) == AXValueGetTypeID(),
+              let s = attribute(kAXSizeAttribute,node), CFGetTypeID(s) == AXValueGetTypeID(),
+              AXValueGetValue(p as! AXValue,.cgPoint,&position), AXValueGetValue(s as! AXValue,.cgSize,&size) else { return nil }
+        return CGRect(origin:position,size:size)
+    }
+    private static func secure(_ node:AXUIElement) -> Bool {
+        string(kAXSubroleAttribute,node) == kAXSecureTextFieldSubrole || (attribute("AXProtectedContent",node) as? Bool == true)
+    }
+
+    static func target(at point:CGPoint, onlyOwner:pid_t? = nil) -> PickTarget? {
+        guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements],kCGNullWindowID) as? [[String:Any]] else { return nil }
+        for row in windows {
+            guard let pid = row[kCGWindowOwnerPID as String] as? pid_t, pid != getpid(),
+                  let layer = row[kCGWindowLayer as String] as? Int, layer == 0,
+                  let id = row[kCGWindowNumber as String] as? CGWindowID,
+                  let bounds = row[kCGWindowBounds as String] as? NSDictionary,
+                  let windowFrame = CGRect(dictionaryRepresentation:bounds), windowFrame.contains(point) else { continue }
+            if let onlyOwner, onlyOwner != pid { return nil }
+            let app = NSRunningApplication(processIdentifier:pid)
+            let root = AXUIElementCreateApplication(pid)
+            AXUIElementSetMessagingTimeout(root,0.12)
+            var hit: AXUIElement?
+            AXUIElementCopyElementAtPosition(root,Float(point.x),Float(point.y),&hit)
+            let window = hit.flatMap { element(kAXWindowAttribute,$0) ?? (string(kAXRoleAttribute,$0) == kAXWindowRole ? $0 : nil) }
+            let title = window.flatMap { string(kAXTitleAttribute,$0) } ?? row[kCGWindowName as String] as? String ?? ""
+            let hitFrame = hit.flatMap(frame)?.intersection(windowFrame)
+            let hasHit = hitFrame?.contains(point) == true
+            return PickTarget(pid:pid,bundle:app?.bundleIdentifier,app:app?.localizedName ?? "Application",
+                              windowID:id,windowFrame:windowFrame,windowTitle:title,
+                              frame:hasHit ? hitFrame! : windowFrame,role:hasHit ? (hit.flatMap { string(kAXRoleDescriptionAttribute,$0) } ?? "Element") : "Window",
+                              element:hasHit ? hit : nil,window:window,protected:hit.map(secure) ?? false)
+        }
+        return nil
+    }
+
+    // Electron often returns the individual word or button under the pointer.
+    // Prefer a scrollable pane and fall back to a substantial accessible group.
+    static func pane(_ target:PickTarget) -> CGRect {
+        let window = target.windowFrame
+        var node = target.element, group:CGRect?
+        for _ in 0..<18 {
+            guard let current = node, let role = string(kAXRoleAttribute,current), role != kAXWindowRole else { break }
+            if let rect = frame(current)?.intersection(window),
+               rect.width >= min(230,window.width*0.35), rect.height >= min(220,window.height*0.45) {
+                if [kAXScrollAreaRole,kAXListRole,kAXTableRole,"AXWebArea"].contains(role) {
+                    if let group, role == "AXWebArea" { return chatColumn(group,target) }
+                    return chatColumn(rect,target)
+                }
+                if role == kAXGroupRole, rect.height >= window.height*0.55, group == nil { group = rect }
+            }
+            node = element(kAXParentAttribute,current)
+        }
+        return chatColumn(group ?? window,target)
+    }
+
+    private static func chatColumn(_ pane:CGRect,_ target:PickTarget) -> CGRect {
+        guard target.bundle == "com.anthropic.claudefordesktop", pane.width > 840,
+              pane.height > target.windowFrame.height*0.65 else { return pane }
+        // Probe the composer beneath the transcript. Read only roles and geometry.
+        let root = AXUIElementCreateApplication(target.pid)
+        AXUIElementSetMessagingTimeout(root,0.08)
+        var field:AXUIElement?
+        guard AXUIElementCopyElementAtPosition(root,Float(pane.midX),Float(target.windowFrame.maxY-48),&field) == .success,
+              let field, let owner = element(kAXWindowAttribute,field), let window = target.window, CFEqual(owner,window),
+              !secure(field), string(kAXRoleAttribute,field) == kAXTextAreaRole, let rect = frame(field),
+              rect.width > 250, rect.width < pane.width*0.8, abs(rect.midX-pane.midX)<100 else { return pane }
+        let width = min(pane.width,rect.width+190)
+        return CGRect(x:pane.midX-width/2,y:pane.minY,width:width,height:pane.height)
+    }
+
+    static func context(for target:PickTarget) -> ScreenContext {
+        var fields: [(String,String)] = []
+        func add(_ label:String,_ text:String?) {
+            if let text, !text.isEmpty, !fields.contains(where:{ $0.1 == text }) { fields.append((label,text)) }
+        }
+        guard !target.protected else { return ScreenContext(target:target,fields:[],imageStatus:"Protected field") }
+        if let node = target.element {
+            add("Selected text",string(kAXSelectedTextAttribute,node))
+            add("Label",string(kAXTitleAttribute,node))
+            add("Description",string(kAXDescriptionAttribute,node))
+            add("Value",string(kAXValueAttribute,node))
+            add("Link",string(kAXURLAttribute,node))
+            var ancestor: AXUIElement? = node
+            for _ in 0..<18 {
+                guard let current = ancestor else { break }
+                if string(kAXRoleAttribute,current) == "AXWebArea" {
+                    add("Page",string(kAXTitleAttribute,current))
+                    add("Page URL",string(kAXURLAttribute,current))
+                    break
+                }
+                ancestor = element(kAXParentAttribute,current)
+            }
+
+            // Only inspect descendants of the selected object. Bound AX round trips for large documents.
+            var queue = [node], cursor = 0, lines: [String] = []
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.3
+            while cursor < queue.count, ProcessInfo.processInfo.systemUptime < deadline, !Task.isCancelled {
+                let current = queue[cursor]; cursor += 1
+                if secure(current) { continue }
+                if cursor > 1 {
+                    for key in [kAXTitleAttribute,kAXValueAttribute,kAXDescriptionAttribute] {
+                        if let line = string(key,current), !lines.contains(line) { lines.append(String(line.prefix(2000))); break }
+                    }
+                }
+                var children: CFArray?
+                let remaining = 48 - queue.count
+                if remaining > 0, AXUIElementCopyAttributeValues(current,kAXChildrenAttribute as CFString,0,remaining,&children) == .success,
+                   let nodes = children as? [AXUIElement] { queue.append(contentsOf:nodes.prefix(remaining)) }
+            }
+            add("Contents",String(lines.joined(separator:"\n").prefix(16000)))
+        }
+        if let window = target.window { add("Document",string(kAXDocumentAttribute,window)) }
+        return ScreenContext(target:target,fields:fields)
+    }
+
+    static func snapshot(for target:PickTarget) async -> CGImage? {
+        guard !target.protected, CGPreflightScreenCaptureAccess(), !Task.isCancelled else { return nil }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
+            guard let window = content.windows.first(where:{ $0.windowID == target.windowID && $0.owningApplication?.processID == target.pid }),
+                  target.windowFrame.equalTo(window.frame), !Task.isCancelled else { return nil }
+            return try await capture(window:window,selection:target.frame)
+        } catch { return nil }
+    }
+
+    static func capture(window:SCWindow,selection:CGRect) async throws -> CGImage? {
+        let filter = SCContentFilter(desktopIndependentWindow:window)
+        let config = SCStreamConfiguration()
+        let scale = min(CGFloat(filter.pointPixelScale),4096 / max(window.frame.width,window.frame.height))
+        config.width = max(1,Int((window.frame.width*scale).rounded()))
+        config.height = max(1,Int((window.frame.height*scale).rounded()))
+        config.showsCursor = false
+        config.ignoreShadowsSingleWindow = true
+        let image = try await SCScreenshotManager.captureImage(contentFilter:filter,configuration:config)
+        return ImageCrop.crop(image,selection:selection,window:window.frame)
+    }
+}

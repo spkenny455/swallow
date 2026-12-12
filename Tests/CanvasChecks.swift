@@ -1,0 +1,279 @@
+import AppKit
+import ScreenCaptureKit
+import Carbon
+
+@main @MainActor struct CanvasChecks {
+    static func main() async throws {
+        let app = NSApplication.shared
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        setbuf(stdout,nil)
+        let dir = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
+        let path = dir.appendingPathComponent("test-\(UUID()).plist")
+        let pad = try AsideCanvas(url:path)
+        let s = pad.session, v = pad.board
+        let screen = NSScreen.main!
+        pad.show(on:screen)
+        let panel = v.window!
+        func wait(_ ms:UInt64 = 350) async { try? await Task.sleep(nanoseconds:ms*1_000_000) }
+        func shot(_ name:String) async throws {
+            await wait()
+            let content = try await SCShareableContent.currentProcess
+            guard let window = content.windows.first(where:{ Int($0.windowID) == panel.windowNumber }),
+                  let crop = try await ScreenInspector.capture(window:window,selection:window.frame),
+                  let png = NSBitmapImageRep(cgImage:crop).representation(using:.png,properties:[:]) else { exit(16) }
+            try png.write(to:dir.appendingPathComponent(name+".png"))
+        }
+        func event(_ kind:NSEvent.EventType,_ p:CGPoint,_ flags:NSEvent.ModifierFlags = [],clicks:Int = 1) -> NSEvent {
+            NSEvent.mouseEvent(with:kind,location:v.convert(p,to:nil),modifierFlags:flags,timestamp:ProcessInfo.processInfo.systemUptime,
+                               windowNumber:panel.windowNumber,context:nil,eventNumber:1,clickCount:clicks,pressure:1)!
+        }
+        func drag(_ a:CGPoint,_ b:CGPoint,_ flags:NSEvent.ModifierFlags = []) {
+            v.mouseDown(with:event(.leftMouseDown,a,flags))
+            v.mouseDragged(with:event(.leftMouseDragged,b,flags))
+            v.mouseUp(with:event(.leftMouseUp,b,flags))
+        }
+        func doubleClick(_ p:CGPoint) {
+            let count = s.sheet.items.count
+            v.mouseDown(with:event(.leftMouseDown,p)); v.mouseUp(with:event(.leftMouseUp,p))
+            precondition(panel.firstResponder === v && s.sheet.items.count == count)
+            v.mouseDown(with:event(.leftMouseDown,p,clicks:2)); v.mouseUp(with:event(.leftMouseUp,p,clicks:2))
+            precondition(s.sheet.items.count == count)
+        }
+        func note(_ text:String,_ p:CGPoint) {
+            doubleClick(p)
+            guard let edit = panel.firstResponder as? NSTextView else { fatalError("No insertion point") }
+            edit.insertText(text,replacementRange:NSRange(location:NSNotFound,length:0))
+            v.finishEditing()
+            precondition(s.sheet.items.last?.text == text)
+        }
+        func line(_ p:[CGPoint]) {
+            v.mouseDown(with:event(.leftMouseDown,p.first!))
+            for point in p.dropFirst() { v.mouseDragged(with:event(.leftMouseDragged,point)) }
+            v.mouseUp(with:event(.leftMouseUp,p.last!))
+        }
+        let x = v.center.x-327, y = v.center.y-154
+        func pt(_ dx:CGFloat,_ dy:CGFloat) -> CGPoint { CGPoint(x:x+dx,y:y+dy) }
+        try await shot("blank")
+        note("Launch notes",pt(0,0))
+        s.color = 1
+        line([pt(-3,33),pt(54,30),pt(101,30),pt(137,32)])
+        s.color = 0
+        note("Invite five teams",pt(0,105))
+        note("Watch the first session",pt(365,105))
+        s.color = 1
+        line([pt(181,118),pt(257,116),pt(340,118)])
+        line([pt(329,110),pt(340,118),pt(328,125)])
+        line([pt(457,152),pt(460,226),pt(398,247),pt(254,247)])
+        line([pt(267,239),pt(253,247),pt(266,254)])
+        s.color = 0
+        note("What got in the way?",pt(0,234))
+        try await shot("notes")
+        func shortcutZ(redo:Bool = false) {
+            let z = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:redo ? [.command,.shift] : [.command],
+                                     timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+                                     context:nil,characters:redo ? "Z" : "z",charactersIgnoringModifiers:redo ? "Z" : "z",
+                                     isARepeat:false,keyCode:6)!
+            precondition(panel.performKeyEquivalent(with:z))
+        }
+        let originals = s.sheet.items.map(\.id)
+        func press(_ character:String = "e", code:UInt16 = 14, repeating:Bool = false) {
+            panel.sendEvent(NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                           windowNumber:panel.windowNumber,context:nil,characters:character,charactersIgnoringModifiers:character,
+                           isARepeat:repeating,keyCode:code)!)
+        }
+        doubleClick(pt(10,9))
+        press()
+        precondition((panel.firstResponder as? NSTextView)?.string == "Launch notese" && !s.erasing)
+        press("\u{1b}",code:53)
+        precondition(panel.firstResponder === v && pad.visible)
+        press()
+        precondition(s.erasing)
+        press(repeating:true)
+        precondition(s.erasing)
+        press()
+        precondition(!s.erasing)
+        shortcutZ()
+        precondition(s.sheet.items.first?.text == "Launch notes")
+        doubleClick(pt(10,9))
+        let outside = pt(0,68)
+        panel.sendEvent(event(.leftMouseDown,outside))
+        panel.sendEvent(event(.leftMouseUp,outside))
+        precondition(panel.firstResponder === v)
+        press()
+        precondition(s.erasing && s.sheet.items.map(\.id) == originals)
+        print("Verified E types in a note, toggles after Esc or clicking away, and ignores repeat.")
+        line([pt(70,-40),pt(70,80),pt(250,80),pt(250,160)])
+        precondition(s.sheet.items.map(\.id) == originals.enumerated().filter { ![1,4].contains($0.offset) }.map(\.element))
+        shortcutZ()
+        precondition(s.sheet.items.map(\.id) == originals && v.canStep(redo:true))
+        drag(pt(190,145),pt(210,160))
+        precondition(v.canStep(redo:true),"Missing the ink must preserve redo")
+        try await shot("eraser")
+        shortcutZ(redo:true)
+        precondition(s.sheet.items.count == originals.count-2)
+        v.history()
+        let click = pt(54,31)
+        v.mouseDown(with:event(.leftMouseDown,click))
+        v.rightMouseDown(with:event(.rightMouseDown,click))
+        v.rightMouseUp(with:event(.rightMouseUp,click))
+        v.mouseUp(with:event(.leftMouseUp,click))
+        precondition(s.sheet.items.map(\.id) == originals)
+        v.mouseDown(with:event(.leftMouseDown,click))
+        v.mouseUp(with:event(.leftMouseUp,click))
+        precondition(s.sheet.items.count == originals.count-1 && !v.canStep(redo:true))
+        v.history()
+        precondition(s.sheet.items.map(\.id) == originals)
+        v.keyDown(with:NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:[],timestamp:0,
+                  windowNumber:panel.windowNumber,context:nil,characters:"\u{1b}",charactersIgnoringModifiers:"\u{1b}",isARepeat:false,keyCode:53)!)
+        precondition(!s.erasing && pad.visible)
+        doubleClick(pt(10,9))
+        let typing = panel.firstResponder as! NSTextView
+        typing.insertText(" today",replacementRange:NSRange(location:NSNotFound,length:0))
+        await wait(50)
+        shortcutZ()
+        precondition(typing.string == "Launch notes" && v.canStep(redo:true))
+        v.history(redo:true)
+        precondition(typing.string == "Launch notes today")
+        v.finishEditing()
+        shortcutZ()
+        precondition(s.sheet.items.first?.text == "Launch notes")
+        print("Verified eraser sweep, single click, protected notes, pan cancellation, Esc, one-step undo, redo, new history branch and live typing.")
+
+        drag(pt(-27,-22),pt(352,157),.shift)
+        precondition(s.selection.count == 5,"Marquee selection: \(s.selection.count)")
+        try await shot("selected")
+        let first = s.sheet.items[0].frame
+        drag(pt(22,9),pt(52,29),.shift)
+        precondition(s.sheet.items[0].frame == first.offsetBy(dx:30,dy:20))
+        s.undo(); precondition(s.sheet.items[0].frame == first)
+        s.undo(redo:true); precondition(s.sheet.items[0].frame == first.offsetBy(dx:30,dy:20))
+        s.selection = [s.sheet.items[0].id,s.sheet.items[1].id,s.sheet.items[2].id]
+        note("Private note",pt(74,70))
+        s.selection = [s.sheet.items[0].id,s.sheet.items[1].id,s.sheet.items[2].id]
+        pad.togglePaper()
+        precondition(s.transparent)
+        let a = v.attachment()!
+        let payload = ConversationRouter.message("Review",[a])
+        precondition(payload.contains("Launch notes") && payload.contains("Invite five teams") && !payload.contains("Private note"))
+        try NSBitmapImageRep(cgImage:a.image!).representation(using:.png,properties:[:])!.write(to:dir.appendingPathComponent("selection.png"))
+        pad.togglePaper()
+        let b = NSPasteboard.withUniqueName()
+        defer { b.releaseGlobally() }
+        b.setString("https://example.org/a",forType:.string)
+        precondition(v.insert(b,at:pt(100,300)) && s.sheet.items.last?.kind == .link)
+        b.clearContents(); b.setString("Sample text",forType:.string)
+        precondition(v.insert(b,at:pt(120,320)) && s.sheet.items.last?.kind == .note)
+        let txt = dir.appendingPathComponent("Example.txt")
+        try "Do not include file contents".write(to:txt,atomically:true,encoding:.utf8)
+        b.clearContents(); b.writeObjects([txt as NSURL,dir.appendingPathComponent("selection.png") as NSURL])
+        precondition(v.insert(b,at:pt(80,100)) && s.sheet.items.suffix(2).map(\.kind) == [.file,.picture])
+        precondition(v.attachment()!.fileText == nil)
+        let image = s.sheet.items.last!.bitmap!
+        b.clearContents(); b.setData(image,forType:.png)
+        precondition(v.insert(b,at:pt(110,90)) && s.sheet.items.last?.kind == .picture)
+        let n = s.sheet.items.count
+        v.deleteItems(); precondition(s.sheet.items.count == n-1); s.undo()
+        let a1 = pt(0,0), a2 = pt(40,25)
+        for color in CanvasView.colors.indices {
+            s.color = color
+            drag(a1,a2)
+            precondition(s.sheet.items.last?.color == color && s.sheet.items.last?.kind == .ink)
+            s.undo()
+        }
+        s.color = 0
+        func space(_ type:NSEvent.EventType) -> NSEvent {
+            NSEvent.keyEvent(with:type,location:.zero,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,
+                             windowNumber:panel.windowNumber,context:nil,characters:" ",charactersIgnoringModifiers:" ",
+                             isARepeat:false,keyCode:49)!
+        }
+        panel.sendEvent(space(.keyDown))
+        drag(a1,a2)
+        panel.sendEvent(space(.keyUp))
+        precondition(s.sheet.origin == CGPoint(x:40,y:25) && s.sheet.items.count == n)
+        v.mouseDown(with:event(.leftMouseDown,a2))
+        v.rightMouseDown(with:event(.rightMouseDown,a2))
+        v.mouseDragged(with:event(.leftMouseDragged,a1))
+        v.rightMouseUp(with:event(.rightMouseUp,a1))
+        v.mouseUp(with:event(.leftMouseUp,a1))
+        precondition(s.sheet.origin == .zero && s.sheet.items.count == n)
+        v.rightMouseDown(with:event(.rightMouseDown,a1))
+        drag(a1,a2)
+        v.rightMouseUp(with:event(.rightMouseUp,a2))
+        precondition(s.sheet.origin == CGPoint(x:40,y:25) && s.sheet.items.count == n)
+        drag(a1,a2)
+        precondition(s.sheet.items.count == n+1 && s.sheet.items.last?.kind == .ink)
+        s.undo()
+        v.setEraser(true)
+        let untouched = s.sheet.items.filter { $0.kind != .ink }.map(\.id)
+        drag(pt(-320,90),pt(320,90))
+        precondition(s.sheet.items.filter { $0.kind != .ink }.map(\.id) == untouched)
+        if s.sheet.items.count != n { v.history() }
+        v.setEraser(false)
+        let anchor = v.world(v.center)
+        s.zoom(1.7,around:v.center)
+        precondition(abs(anchor.x-v.world(v.center).x)<0.001)
+        let mark = pt(0,-100)
+        drag(mark,pt(60,-100))
+        v.setEraser(true)
+        drag(pt(30,-140),pt(30,-70))
+        precondition(s.sheet.items.count == n)
+        shortcutZ()
+        precondition(s.sheet.items.count == n+1)
+        shortcutZ(redo:true)
+        precondition(s.sheet.items.count == n)
+        v.setEraser(false)
+        s.pan(-560,140)
+        let old = s.sheet
+        s.addSheet()
+        note("Second sheet",pt(0,0))
+        doubleClick(pt(3,10))
+        guard let edit = panel.firstResponder as? NSTextView else { fatalError("No edit") }
+        precondition(edit.string == "Second sheet")
+        panel.sendEvent(space(.keyDown))
+        panel.sendEvent(space(.keyUp))
+        edit.insertText("edited",replacementRange:NSRange(location:NSNotFound,length:0))
+        v.finishEditing()
+        precondition(s.sheet.items.count == 1 && s.sheet.items[0].text == "Second sheet edited")
+        await wait(800)
+        let autosave = try CanvasStore(url:path).read()
+        precondition(autosave.sheet.items[0].text == "Second sheet edited")
+        v.changePage(-1)
+        doubleClick(pt(-300,-115))
+        v.finishEditing()
+        s.pan(10,10)
+        s.pan(-10,-10)
+        pad.dismiss()
+        pad.show(on:screen)
+        precondition(s.book.page == 1)
+        v.changePage(-1)
+        pad.dismiss()
+        let fresh = try AsideCanvas(url:path)
+        let book = fresh.session.book
+        precondition(book.sheets.count == 2 && book.page == 1 && book.sheets[0].items.count == n && book.sheets[0].origin == old.origin && book.sheets[0].scale == old.scale)
+        precondition(book.sheets[0].items[n-2].bitmap == image)
+        print("Verified double-click, re-editing, Space in text, Space-drag, two-button pan in both orders, Shift-drag, and last edit after browsing and reloading.")
+        print("Verified native typing, drawing, marquee, group drag, undo/redo, deletion, paper toggle, file, link, text, embedded PNG, zoom, pan, two sheets, autosave and reopen.")
+        print("Verified selected image + notes payload with unselected note inside bounds. No agent contacted.")
+        var hits = 0
+        let shortcut = RailShortcuts(onTap:{ _ in },route:{ key,_ in if case .canvas = key { hits += 1; return true }; return false },outsideClick:{})
+        func key(_ type:CGEventType,_ code:Int,_ flags:CGEventFlags = []) -> Bool {
+            let e = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:type != .keyUp)!
+            e.type = type; e.flags = flags
+            return shortcut.handle(type,e)
+        }
+        precondition(!key(.keyDown,kVK_ANSI_C))
+        _ = key(.flagsChanged,kVK_Command,.maskCommand)
+        precondition(!key(.keyDown,kVK_ANSI_C,.maskCommand))
+        _ = key(.keyUp,kVK_ANSI_C,.maskCommand)
+        _ = key(.flagsChanged,kVK_Command)
+        for _ in 1...2 {
+            _ = key(.flagsChanged,kVK_Command,.maskCommand)
+            _ = key(.flagsChanged,kVK_Command)
+            precondition(key(.keyDown,kVK_ANSI_C))
+            precondition(key(.keyUp,kVK_ANSI_C))
+        }
+        precondition(hits == 2)
+        print("Verified left Command then C twice. Plain C and held Command-C passed through.")
+    }
+}
