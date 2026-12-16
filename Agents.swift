@@ -25,7 +25,7 @@ struct AgentData {
     // Rollouts stay under their creation date, including old chats active today.
     // Read the same local index as the conversation picker, in read-only mode.
     private static func recentRollouts(root:URL) -> [URL] {
-        let base = root.appendingPathComponent("sessions").standardizedFileURL.path + "/"
+        let base = root.appendingPathComponent("sessions")
         var db:OpaquePointer?, statement:OpaquePointer?
         defer { sqlite3_finalize(statement); sqlite3_close(db) }
         guard sqlite3_open_v2(root.appendingPathComponent("state_5.sqlite").path,&db,SQLITE_OPEN_READONLY,nil) == SQLITE_OK,
@@ -33,8 +33,8 @@ struct AgentData {
         var urls:[URL] = []
         while sqlite3_step(statement) == SQLITE_ROW {
             guard let raw = sqlite3_column_text(statement,0) else { continue }
-            let url = URL(fileURLWithPath:String(cString:raw)).standardizedFileURL
-            if url.path.hasPrefix(base), url.pathExtension == "jsonl" { urls.append(url) }
+            let url = URL(fileURLWithPath:String(cString:raw))
+            if let contained = PrivateInput.containedFile(url,in:base,type:"jsonl") { urls.append(contained) }
         }
         return urls
     }
@@ -48,7 +48,7 @@ struct AgentData {
             guard let day = Calendar.current.date(byAdding:.day,value:-offset,to:now) else { continue }
             let dir = root.appendingPathComponent("sessions/" + fmt.string(from:day))
             let logs = (try? FileManager.default.contentsOfDirectory(at:dir,includingPropertiesForKeys:[.contentModificationDateKey])) ?? []
-            files.formUnion(logs.filter { $0.pathExtension == "jsonl" })
+            files.formUnion(logs.compactMap { PrivateInput.containedFile($0,in:root.appendingPathComponent("sessions"),type:"jsonl") })
         }
         let sorted = files.map {
             ($0,(try? $0.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate) ?? .distantPast)
@@ -100,7 +100,7 @@ private struct CodexReport {
         return cache
     }()
     static func read(_ url:URL) -> Self? {
-        guard let file = try? FileHandle(forReadingFrom:url) else { return nil }
+        guard let file = try? PrivateInput.openRegularFile(url) else { return nil }
         defer { try? file.close() }
         guard let stamp = Stamp(file) else { return nil }
         let key = url.path as NSString

@@ -1,6 +1,7 @@
 import Foundation
 import Combine
 import CoreGraphics
+import Darwin
 
 struct CanvasItem: Codable, Identifiable {
     enum Kind: String, Codable { case note, ink, picture, file, link }
@@ -72,9 +73,47 @@ final class CanvasStore {
     // whose callback is still waiting for the main thread.
     private var written: UUID?
     init(url:URL) { self.url = url }
+    private static let archiveLimit = 256 * 1024 * 1024
+
+    private func openDirectory(create:Bool) throws -> Int32? {
+        let directory = url.deletingLastPathComponent()
+        if create {
+            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true,
+                                                    attributes:[.posixPermissions:0o700])
+        }
+        let fd = open(directory.path,O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        if fd < 0 && errno == ENOENT && !create { return nil }
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        var info = stat()
+        guard fstat(fd,&info) == 0, info.st_uid == geteuid(),
+              (info.st_mode & 0o777) == 0o700 else {
+            close(fd)
+            throw CocoaError(.fileReadNoPermission)
+        }
+        return fd
+    }
+
+    private func existingArchive(_ directory:Int32) throws -> FileHandle? {
+        let fd = openat(directory,url.lastPathComponent,O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        if fd < 0 && errno == ENOENT { return nil }
+        guard fd >= 0 else { throw CocoaError(.fileReadNoPermission) }
+        var info = stat()
+        guard fstat(fd,&info) == 0, (info.st_mode & S_IFMT) == S_IFREG,
+              info.st_uid == geteuid(), info.st_nlink == 1,
+              (info.st_mode & 0o777) == 0o600 || fchmod(fd,0o600) == 0 else {
+            close(fd)
+            throw CocoaError(.fileReadNoPermission)
+        }
+        return FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+    }
+
     func read() throws -> CanvasBook {
-        guard FileManager.default.fileExists(atPath:url.path) else { return CanvasBook() }
-        let book = try PropertyListDecoder().decode(CanvasBook.self,from:Data(contentsOf:url,options:.mappedIfSafe))
+        guard let directory = try openDirectory(create:false) else { return CanvasBook() }
+        defer { close(directory) }
+        guard let file = try existingArchive(directory) else { return CanvasBook() }
+        defer { try? file.close() }
+        let data = try PrivateInput.read(file,limit:Self.archiveLimit)
+        let book = try PropertyListDecoder().decode(CanvasBook.self,from:data)
         guard book.sheets.indices.contains(book.page), book.sheets.allSatisfy({ sheet in
             (0.1...6).contains(sheet.scale) && sheet.origin.x.isFinite && sheet.origin.y.isFinite &&
             sheet.items.allSatisfy { item in
@@ -89,11 +128,24 @@ final class CanvasStore {
     }
     private func write(_ book:CanvasBook, revision:UUID) throws {
         guard written != revision else { return }
-        try FileManager.default.createDirectory(at:url.deletingLastPathComponent(),withIntermediateDirectories:true,
-                                                attributes:[.posixPermissions:0o700])
+        guard let directory = try openDirectory(create:true) else { throw CocoaError(.fileWriteNoPermission) }
+        defer { close(directory) }
+        try existingArchive(directory)?.close()
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
-        try encoder.encode(book).write(to:url,options:.atomic)
+        let data = try encoder.encode(book)
+        guard data.count <= Self.archiveLimit else { throw CocoaError(.fileWriteOutOfSpace) }
+        let name = ".canvas-" + UUID().uuidString
+        let fd = openat(directory,name,O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC,0o600)
+        guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+        let file = FileHandle(fileDescriptor:fd,closeOnDealloc:true)
+        defer { unlinkat(directory,name,0) }
+        try file.write(contentsOf:data)
+        try file.synchronize()
+        try file.close()
+        guard renameat(directory,name,directory,url.lastPathComponent) == 0 else {
+            throw CocoaError(.fileWriteUnknown)
+        }
         written = revision
     }
     func save(_ book:CanvasBook, revision:UUID, completion:@escaping (Error?) -> Void) {

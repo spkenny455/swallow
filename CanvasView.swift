@@ -77,8 +77,9 @@ import UniformTypeIdentifiers
     func releaseImages() { images.removeAllObjects() }
     private func image(_ item:CanvasItem) -> NSImage? {
         if let img = images.object(forKey:item.id as NSUUID) { return img }
-        guard let data = item.bitmap, let img = NSImage(data:data) else { return nil }
-        let pixels = img.representations.map { Double($0.pixelsWide)*Double($0.pixelsHigh) }.max() ?? 0
+        guard let data = item.bitmap, let bitmap = try? AttachmentLimits.decodeImage(data) else { return nil }
+        let img = NSImage(cgImage:bitmap,size:.zero)
+        let pixels = Double(bitmap.width) * Double(bitmap.height)
         if pixels > 0, pixels <= Double(images.totalCostLimit)/4 {
             images.setObject(img,forKey:item.id as NSUUID,cost:Int(pixels)*4)
         }
@@ -605,9 +606,8 @@ import UniformTypeIdentifiers
     override func performDragOperation(_ sender:NSDraggingInfo) -> Bool {
         insert(sender.draggingPasteboard,at:world(convert(sender.draggingLocation,from:nil)))
     }
-    private func imageItem(_ img:NSImage,at p:CGPoint) -> CanvasItem? {
-        guard let cg = img.cgImage(forProposedRect:nil,context:nil,hints:nil),
-              let data = NSBitmapImageRep(cgImage:cg).representation(using:.png,properties:[:]) else { return nil }
+    private func imageItem(_ cg:CGImage,at p:CGPoint) throws -> CanvasItem {
+        let data = try AttachmentLimits.png(cg)
         let factor = min(1,510/CGFloat(cg.width),370/CGFloat(cg.height))
         let size = CGSize(width:CGFloat(cg.width)*factor,height:CGFloat(cg.height)*factor)
         let rect = CGRect(x:p.x-size.width/2,y:p.y-size.height/2,width:size.width,height:size.height)
@@ -626,16 +626,24 @@ import UniformTypeIdentifiers
         if let urls = board.readObjects(forClasses:[NSURL.self],options:[.urlReadingFileURLsOnly:true]) as? [URL], !urls.isEmpty {
             for (i,url) in urls.enumerated() {
                 let point = CGPoint(x:p.x+CGFloat(i)*22,y:p.y+CGFloat(i)*56)
-                if (try? url.resourceValues(forKeys:[.contentTypeKey]).contentType?.conforms(to:.image)) == true,
-                   let img = NSImage(contentsOf:url), let item = imageItem(img,at:point) {
-                    items.append(item)
+                if UTType(filenameExtension:url.pathExtension)?.conforms(to:.image) == true {
+                    do {
+                        let bitmap = try AttachmentLimits.decodeImage(PrivateInput.read(url,limit:AttachmentLimits.imageBytes))
+                        items.append(try imageItem(bitmap,at:point))
+                    } catch { session.message = error.localizedDescription }
                 } else {
                     items.append(CanvasItem(kind:.file,frame:CGRect(x:point.x-142,y:point.y-23,width:284,height:46),text:url.path))
                 }
             }
-        } else if let image = NSImage(pasteboard:board), let item = imageItem(image,at:p) {
-            items.append(item)
+        } else if let type = board.availableType(from:[.png,.tiff]), let data = board.data(forType:type) {
+            do {
+                items.append(try imageItem(AttachmentLimits.decodeImage(data),at:p))
+            } catch { session.message = error.localizedDescription }
         } else if let value = board.string(forType:.URL) ?? board.string(forType:.string), !value.isEmpty {
+            guard value.utf8.count <= AttachmentLimits.textBytes else {
+                session.message = "This text exceeds the 8 MiB size limit."
+                return false
+            }
             let link = !value.contains(where:\.isWhitespace) && ["https","http"].contains(URL(string:value)?.scheme?.lowercased() ?? "")
             let size = link ? CGSize(width:300,height:46) : noteSize(value,session.color)
             let rect = CGRect(x:p.x-size.width/2,y:p.y-min(size.height/2,120),width:size.width,height:size.height)

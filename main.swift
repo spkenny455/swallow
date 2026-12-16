@@ -163,6 +163,13 @@ import UserNotifications
         state.$usage.combineLatest(state.$railNotifications,state.$returnWindow,state.$tripNotice).combineLatest(state.$finishedReadingUsage.removeDuplicates()).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.edgeRail.update()
         }.store(in: &edgeObservers)
+        // Avoid leaving a live crop visible when the Mac changes users or sleeps.
+        for event in [NSWorkspace.sessionDidResignActiveNotification, NSWorkspace.willSleepNotification] {
+            NSWorkspace.shared.notificationCenter.publisher(for:event)
+                .receive(on:DispatchQueue.main).sink { [weak self] _ in
+                    self?.tearOff.stop()
+                }.store(in:&edgeObservers)
+        }
         NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
             .receive(on: DispatchQueue.main).sink { [weak self] _ in self?.edgeRail.update() }.store(in: &edgeObservers)
         NSWorkspace.shared.notificationCenter.publisher(for:NSWorkspace.didActivateApplicationNotification)
@@ -255,7 +262,7 @@ import UserNotifications
                 let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
     #if ASIDE_UI_TESTS
                 let path = CommandLine.arguments.contains("--verify-canvas")
-                    ? FileManager.default.temporaryDirectory.appendingPathComponent("aside-test-\(UUID()).plist")
+                    ? FileManager.default.temporaryDirectory.appendingPathComponent("aside-test-\(UUID())/Canvas.plist")
                     : base.appendingPathComponent("Aside/Canvas.plist")
     #else
                 let path = base.appendingPathComponent("Aside/Canvas.plist")

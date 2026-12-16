@@ -6,7 +6,7 @@ import CoreGraphics
     @MainActor static func main() async throws {
         let fm = FileManager.default
         let home = fm.temporaryDirectory.appendingPathComponent("aside-check-" + UUID().uuidString)
-        try fm.createDirectory(at:home,withIntermediateDirectories:true)
+        try fm.createDirectory(at:home,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:home) }
         railMotion()
         try receiptsAndCrops()
@@ -60,6 +60,10 @@ import CoreGraphics
         }
         precondition(!ClaudeReceipt.accepted(message,text:prompt,imageCount:0))
         precondition(!ClaudeReceipt.accepted(message,text:prompt+"!",imageCount:1))
+        let extraText = Data(#"{"type":"user","message":{"content":[{"type":"text","text":"exact"},{"type":"text","text":"extra"}]}}"#.utf8)
+        let extraImage = Data(#"{"type":"user","message":{"content":[{"type":"text","text":"exact"},{"type":"image"},{"type":"image"}]}}"#.utf8)
+        precondition(!ClaudeReceipt.accepted(extraText,text:"exact",imageCount:0))
+        precondition(!ClaudeReceipt.accepted(extraImage,text:"exact",imageCount:1))
         var receipt = ClaudeReceipt()
         let other = Data("{\"type\":\"assistant\",\"message\":{\"content\":\"ok\"}}\n".utf8)
         precondition(!receipt.accept(other,text:"ok",imageCount:0))
@@ -239,6 +243,29 @@ import CoreGraphics
         session.switchSheet(0)
         try session.flush()
         let loaded = try store.read()
+        let permissions = try FileManager.default.attributesOfItem(atPath:url.path)[.posixPermissions] as? NSNumber
+        precondition(permissions?.intValue == 0o600)
+        try FileManager.default.setAttributes([.posixPermissions:0o644],ofItemAtPath:url.path)
+        _ = try store.read()
+        let migratedPermissions = try FileManager.default.attributesOfItem(atPath:url.path)[.posixPermissions] as? NSNumber
+        precondition(migratedPermissions?.intValue == 0o600)
+        let publicDirectory = home.appendingPathComponent("shared")
+        try FileManager.default.createDirectory(at:publicDirectory,withIntermediateDirectories:false,attributes:[.posixPermissions:0o755])
+        let outside = publicDirectory.appendingPathComponent("Outside.plist")
+        let symlink = home.appendingPathComponent("linked.plist")
+        try Data("outside marker".utf8).write(to:outside)
+        try FileManager.default.createSymbolicLink(at:symlink,withDestinationURL:outside)
+        do {
+            try CanvasStore(url:symlink).flush(loaded,revision:UUID())
+            preconditionFailure("An indirect Canvas archive was replaced")
+        } catch {}
+        do {
+            _ = try CanvasStore(url:outside).read()
+            preconditionFailure("A shared Canvas directory was accepted")
+        } catch {}
+        let untouchedFile = try Data(contentsOf:outside)
+        let untouchedPermissions = try FileManager.default.attributesOfItem(atPath:publicDirectory.path)[.posixPermissions] as? NSNumber
+        precondition(untouchedFile == Data("outside marker".utf8) && untouchedPermissions?.intValue == 0o755)
         precondition(loaded.page == 1 && loaded.sheets[0].items.first?.text == "First")
         let initial = try url.resourceValues(forKeys:[.contentModificationDateKey]).contentModificationDate
         session.resumeLastEdit()

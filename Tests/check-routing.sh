@@ -29,6 +29,6 @@ with sqlite3.connect(Path(os.environ["CODEX_HOME"]) / "state_5.sqlite") as db:
     keys = list(review)
     db.execute("insert into threads (" + ",".join(keys) + ") values (" + ",".join("?" for _ in keys) + ")", list(review.values()))
 REVIEW
-zprefix=$(brew --prefix zstd)
-swiftc -I CZstd -Xcc "-I$zprefix/include" "$zprefix/lib/libzstd.a" -module-cache-path build/module-cache Usage.swift ClaudeUsage.swift GrokStatus.swift ClaudeStatus.swift Attention.swift ImageCrop.swift ScreenContext.swift ConversationRouter.swift Tests/ConversationRouteCheck.swift -o "$scratch/check"
+zprefix=$(./zstd-prefix.sh)
+swiftc -I CZstd -Xcc "-I$zprefix/include" "$zprefix/lib/libzstd.a" -module-cache-path build/module-cache PrivateInput.swift TrustedProviders.swift Usage.swift ClaudeUsage.swift GrokStatus.swift ClaudeStatus.swift Attention.swift ImageCrop.swift ScreenContext.swift ConversationRouter.swift Tests/ConversationRouteCheck.swift -o "$scratch/check"
 "$scratch/check"

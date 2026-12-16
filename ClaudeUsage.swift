@@ -14,7 +14,7 @@ enum ClaudeUsage {
     // named model limits. Look up only exact usage URLs for the active org.
     static func read(base: URL) -> [UsageWindow] {
         func json(_ name: String) -> [String:Any]? {
-            guard let data = try? Data(contentsOf:base.appendingPathComponent(name)) else { return nil }
+            guard let data = try? PrivateInput.read(base.appendingPathComponent(name),limit:8 * 1024 * 1024) else { return nil }
             return try? JSONSerialization.jsonObject(with:data) as? [String:Any]
         }
         guard let org = json("config.json")?["lastActiveOrgUuid"] as? String, UUID(uuidString:org) != nil else { return [] }
@@ -24,7 +24,7 @@ enum ClaudeUsage {
             let key = Data("1/0/https://claude.ai/api/organizations/\(org)/usage\(suffix)".utf8)
             let hash = Insecure.SHA1.hash(data:key).prefix(8).reversed().map { String(format:"%02x",$0) }.joined()
             let url = base.appendingPathComponent("Cache/Cache_Data/\(hash)_0")
-            guard let file = try? FileHandle(forReadingFrom:url) else { continue }
+            guard let file = try? PrivateInput.openRegularFile(url) else { continue }
             defer { try? file.close() }
             guard let data = try? file.read(upToCount:2_000_000), data.count < 2_000_000,
                   let response = response(data,key:key) else { continue }

@@ -2,23 +2,56 @@
 
 # Aside
 
-Aside is a native macOS menu bar utility. It combines a floating window rail, a local drawing canvas, live window previews and handoff to existing agent conversations. There is no bundled model.
+Aside is a keyboard-driven workspace switcher for macOS. Pin individual windows, keep a live piece of another app on top, and sketch on a scratchpad without leaving your work. Agent integrations are optional. Aside has no bundled model.
 
-Tap and release left ⌘, then press **?** or click the keyboard in the rail to see shortcuts. Keycaps light up when Aside recognizes an action. Shortcuts still run. Press Esc to dismiss the guide. The menu bar holds notification and access controls.
+## Build from source
 
-## Build and check
+Use a Mac with Xcode 26 or newer, its command-line tools, Git and Python 3 for the checks. Open Xcode to finish setup. To run the app with a stable signing identity, add your Apple account in Xcode Settings and create an Apple Development certificate under Manage Certificates. You can run the build check and offline tests without one.
 
-Run these commands from this directory on a Mac with Xcode 26 or newer, its command-line tools and Zstandard (`brew install zstd`). Set `ZSTD_PREFIX` to an existing prefix containing `include/zstd.h` and `lib/libzstd.a` to build without Homebrew.
+```sh
+git clone https://github.com/spkenny455/aside.git
+cd aside
+./prepare-zstd.sh
+./build.sh --check
+```
+
+The dependency script downloads Zstandard 1.6.0, verifies its SHA-256 and compiles it in the local build folder. Alternatively, set `ZSTD_PREFIX` to an existing Zstandard 1.6.0 or newer installation with `include/zstd.h` and `lib/libzstd.a`.
+
+### Install for your account
+
+Quit any running copy of Aside first. Run these commands from the checkout for a first install.
+
+```sh
+./build.sh
+mkdir -p "$HOME/Applications"
+ditto build/Aside.app "$HOME/Applications/Aside.app"
+open "$HOME/Applications/Aside.app"
+```
+
+The build selects the first Apple Development identity. To choose another, set `SIDERAIL_SIGN_IDENTITY` to its signing fingerprint. The historical Siderail executable and bundle ID preserve macOS permissions across compatible builds. The plist declares macOS 14 as the minimum. The compiler deployment target depends on the local SDK. Liquid Glass requires macOS 26.
+
+### First use
+
+Open Aside in the menu bar to grant Accessibility for window controls. Grant Screen Recording if you want live previews or captured images. Pin a window from the rail, then try these shortcuts.
+
+| Action | Keys |
+| --- | --- |
+| Focus the first pinned window | Tap and release left ⌘, then press 1 |
+| Return to the previous window | Double-tap left ⌘ |
+| Split the first two windows | Tap left ⌘, then hold ⇧ and press 1 followed by 2 |
+| Open Canvas | Tap left ⌘, then C |
+| Float a live preview | Press ⌥ Space and click a pane or drag over an area |
+| Show the shortcut guide | Tap left ⌘, then ? |
+
+## Verify a build
 
 ```sh
 ./Tests/check-background.sh
-./build.sh --check
-./Tests/check-background.sh --benchmark
+./Tests/check-handoff-privacy.sh
+./Tests/check-privacy.sh
 ```
 
-These commands do not start Aside, interact with the desktop, send messages, read real agent history or require a signing identity. The tests use temporary directories, synthetic agent records and in-memory graphics. The build check links the optimized executable in temporary staging, validates the plist and checks for a test-only marker. The benchmark scans 12 synthetic log tails and 256 session records. Compare scan 0 separately from the median of scans 1–10. Process memory figures include fixture creation.
-
-For a signed local build run `./build.sh`. This writes `build/Aside.app` without installing or starting it. Set `SIDERAIL_SIGN_IDENTITY` to a signing identity fingerprint or use the first available Apple Development identity. The executable and bundle ID retain their historical Siderail names for continuity. The plist declares macOS 14 as the minimum. The build uses the local SDK and Swift compiler deployment target. Liquid Glass requires macOS 26.
+These checks use synthetic records, temporary storage, a local test receiver and offscreen rendering. They do not send real messages or require access to your conversations. Run `./Tests/check-background.sh --benchmark` for the optional synthetic workload.
 
 **Interactive tests control the desktop.** Use a separate, disposable macOS session without personal accounts. The default executable excludes the interactive verifier. The `--ui-tests` build produces `build/AsideUITests.app` with that verifier enabled. The installed-app and Canvas scripts also require `ASIDE_INTERACTIVE_TESTS=1`. The separate routing integration script invokes the installed Codex CLI against a disposable home. None of these integrations run in the background suite.
 
@@ -27,10 +60,14 @@ For a signed local build run `./build.sh`. This writes `build/Aside.app` without
 - Accessibility supports shortcuts, window discovery, focus, tiling, picking elements and Claude handoff. Screen Recording supports selection images and live Tear Off panels. Notifications are optional.
 - Canvas stores notes, ink, view state, file references and embedded image copies in `~/Library/Application Support/Aside/Canvas.plist`. Pins, notification state and preferences use macOS user defaults.
 - Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Aside. Missing or stale data can affect limits, unread status and destinations. The Codex usage cache keeps file stamps and derived limits in memory.
-- A handoff can include selected text, app and window metadata, images and file contents. Codex uses a local CLI queue and checks its receipt. Claude delivery controls the desktop app and uses the clipboard, then checks the local transcript. Copy-and-open destinations place text on the clipboard for manual delivery. A provider can process submitted content remotely. A queue receipt does not establish that an agent replied.
+- A handoff includes selected text or the clicked control, its selected image where available, and files you explicitly attach. Inspect an attachment to include its extra context. Window titles, URLs, document paths, and images of larger text fields require opting in. Check visible pixels before sharing. Accessibility protection depends on what the source app reports. Codex uses a local CLI queue and checks its receipt. Claude delivery controls the desktop app and uses the clipboard, then checks the local transcript. Copy-and-open destinations place text on the clipboard for manual delivery. A provider can process submitted content remotely. A queue receipt does not establish that an agent replied. Clipboard history tools may retain copies. Provider signing identities are checked before handoff. Unsigned helpers are rejected. Text files are limited to 8 MiB, images to 25 MiB and 32 megapixels, and outgoing messages to 64 MiB including encoding. The local Canvas archive limit is 256 MiB.
 
 ## Source and distribution
 
 `main.swift` coordinates the app. Window discovery, rail presentation, shortcuts and splitting are separate from the Canvas, selection and routing code. `Tests/` holds both the background checks and the opt-in desktop verifier.
 
-The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). A license for Aside itself has yet to be selected. Before public distribution, review asset rights, platform compatibility, signing, notarization and the files included in the release. Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
+The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Aside is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
+
+## Local checks before committing
+
+Install Gitleaks and copy the executable script `pre-commit` to `.git/hooks/pre-commit` in each new checkout unless a hook already exists. The script scans staged changes and blocks private captures and local data. Hooks stay local. Keep private desktop screenshots out of public packages. See website/README.md for the packaging command.

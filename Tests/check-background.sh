@@ -4,12 +4,12 @@ cd "$(dirname "$0")/.."
 mkdir -p build/module-cache
 scratch=$(mktemp -d "$PWD/build/checks.XXXXXX")
 trap 'rm -rf "$scratch"' EXIT
-prefix="${ZSTD_PREFIX:-$(brew --prefix zstd)}"
+prefix="$(./zstd-prefix.sh)"
 
 compile_check() {
     swiftc -parse-as-library -D ASIDE_BACKGROUND -swift-version 5 -O -warnings-as-errors \
         -module-cache-path "$PWD/build/module-cache" -I CZstd -Xcc "-I$prefix/include" "$prefix/lib/libzstd.a" \
-        RailMotion.swift Usage.swift ClaudeUsage.swift ClaudeStatus.swift GrokStatus.swift Agents.swift Attention.swift CanvasBook.swift ClaudeReceipt.swift ImageCrop.swift \
+        PrivateInput.swift RailMotion.swift Usage.swift ClaudeUsage.swift ClaudeStatus.swift GrokStatus.swift Agents.swift Attention.swift CanvasBook.swift ClaudeReceipt.swift ImageCrop.swift \
         "Tests/$1.swift" -o "$scratch/$1"
 }
 case "${1:-}" in

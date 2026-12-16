@@ -4,6 +4,7 @@ import SwiftUI
 private struct AttachmentRow: View {
     let attachment: SelectionAttachment
     let enableImage: () -> Void
+    var includeDetails: ((Bool) -> Void)?
     @State private var inspecting = false
 
     var body: some View {
@@ -19,7 +20,7 @@ private struct AttachmentRow: View {
                 }.frame(width:32,height:32).clipShape(RoundedRectangle(cornerRadius:7))
                 VStack(alignment:.leading,spacing:2) {
                     Text(attachment.title).font(.system(size:14,weight:.semibold)).lineLimit(2)
-                    Text(attachment.fileName == nil ? attachment.app + (attachment.image == nil ? " · Screen details" : " · Screen details + image") : attachment.role).font(.system(size:13)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(attachment.fileName == nil ? attachment.app + (attachment.outgoingImage == nil ? " · Selection" : " · Selection + image") : attachment.role).font(.system(size:13)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .layoutPriority(1)
                 Spacer(minLength:0)
@@ -36,24 +37,47 @@ private struct AttachmentRow: View {
                     if let fileName = attachment.fileName {
                         detail("File",fileName)
                         if let fileText = attachment.fileText { detail("Contents",fileText) }
-                    } else { detail("Source",attachment.app) }
-                    if !attachment.windowTitle.isEmpty { detail("Window",attachment.windowTitle) }
-                    if attachment.fileName == nil { detail("Element",attachment.role) }
+                    } else if let selection = attachment.selectionText {
+                        detail("Selection",selection)
+                    }
                     if let image = attachment.image {
                         Image(decorative:image,scale:1).resizable().aspectRatio(contentMode:.fit).frame(maxHeight:150)
+                        if attachment.imageNeedsConsent {
+                            Text(attachment.includeDetails ? "The larger screenshot will be shared." : "This screenshot extends beyond your selection. It stays local unless you include extra context.").font(.caption)
+                        }
                         detail("Image","\(image.width) × \(image.height) pixels")
                         Button("Copy image") {
                             NSPasteboard.general.clearContents()
                             NSPasteboard.general.writeObjects([NSImage(cgImage:image,size:.zero)])
                         }
                     } else if attachment.fileName == nil {
+                        if attachment.imageNeedsConsent {
+                            Text(attachment.includeDetails ? "The larger screenshot will be shared." : "This screenshot extends beyond your selection. It stays local unless you include extra context.").font(.caption)
+                        }
                         detail("Image",attachment.imageStatus)
                         if attachment.imageStatus == "Screenshot access required" {
                             Button("Enable screenshot access",action:enableImage).controlSize(.small)
                         }
                     }
-                    ForEach(attachment.fields.indices,id:\.self) { i in
-                        detail(attachment.fields[i].0,attachment.fields[i].1)
+                    if attachment.fileName == nil && attachment.hasExtraDetails {
+                        Divider()
+                        Text("Extra context").font(.headline)
+                        Text("Only shared when included below.").font(.caption).foregroundStyle(.secondary)
+                        detail("App",attachment.app)
+                        if !attachment.windowTitle.isEmpty { detail("Window",attachment.windowTitle) }
+                        detail("Element",attachment.role)
+                        ForEach(attachment.fields.indices.filter {
+                            attachment.fields[$0].0 != "Selected text" && attachment.fields[$0].0 != "Clicked text"
+                        },id:\.self) { i in
+                            detail(attachment.fields[i].0,attachment.fields[i].1)
+                        }
+                        if let includeDetails {
+                            Toggle("Include this extra context",isOn:Binding(
+                                get:{ attachment.includeDetails },set:includeDetails
+                            ))
+                        } else if attachment.includeDetails {
+                            Text("Extra context included").font(.caption)
+                        }
                     }
                     if attachment.fileName == nil && !AXIsProcessTrusted() {
                         Button("Enable element access") {
@@ -122,7 +146,7 @@ struct SelectionChat: View {
     private var fileButton: some View {
         Button(action:picker.chooseFile) {
             Image(systemName:"paperclip").frame(width:36,height:36).contentShape(Rectangle())
-        }.buttonStyle(.plain).disabled(!picker.canAdd).help("Attach file (⌘O)").accessibilityLabel("Attach file")
+        }.buttonStyle(.plain).disabled(picker.choosingFile || picker.routing).help("Attach file (⌘O)").accessibilityLabel("Attach file")
     }
 
     private var compactComposer: some View {
@@ -152,7 +176,8 @@ struct SelectionChat: View {
             ScrollView(.horizontal) {
                 HStack(spacing:8) {
                     ForEach(picker.captures.indices,id:\.self) { i in
-                        AttachmentRow(attachment:picker.captures[i],enableImage:picker.enableImage).frame(maxWidth:275)
+                        AttachmentRow(attachment:picker.captures[i],enableImage:picker.enableImage,
+                                      includeDetails:{ picker.includeDetails($0,at:i) }).frame(maxWidth:275)
                     }
                     fileButton
                     Button(action:picker.addContext) {
@@ -221,12 +246,15 @@ struct SelectionChat: View {
                 HStack { Text(picker.feedback).font(.caption).foregroundStyle(.secondary)
                     .lineLimit(2).accessibilityLabel(picker.feedback)
                     if let dest = picker.destination, dest.queues, let url = dest.chat.agent.url {
-                        Button("Open chat") { NSWorkspace.shared.open(url) }.buttonStyle(.link).font(.caption)
+                        Button("Open chat") {
+                            guard let app = TrustedProviders.app(dest.chat.agent.bundle) else { return }
+                            NSWorkspace.shared.open([url],withApplicationAt:app,configuration:NSWorkspace.OpenConfiguration(),completionHandler:nil)
+                        }.buttonStyle(.link).font(.caption)
                     }
                 }.padding(.horizontal,16)
             }
-            if picker.destination?.provider == "Grok Bot" && picker.captures.contains(where:{ $0.image != nil }) {
-                Text("Open a selection to copy its image.").font(.caption).foregroundStyle(.secondary).padding(.horizontal,16)
+            if let dest = picker.destination, let note = dest.clipboardNotice {
+                Text(note).font(.caption).foregroundStyle(.secondary).padding(.horizontal,16)
             }
         }.padding(.bottom,14)
     }
@@ -264,9 +292,14 @@ struct SelectionChat: View {
             ScrollView {
                 VStack(spacing:7) {
                     ForEach(picker.captures.indices,id:\.self) { i in
-                        AttachmentRow(attachment:picker.captures[i],enableImage:picker.enableImage)
+                        AttachmentRow(attachment:picker.captures[i],enableImage:picker.enableImage,
+                                      includeDetails:{ picker.includeDetails($0,at:i) })
                     }
                 }
+            }
+            if picker.page == .conversations, let name = picker.providers.first(where:{ $0 == picker.provider }),
+               let notice = picker.destinations.first(where:{ $0.provider == name })?.clipboardNotice {
+                Text(notice).font(.caption).foregroundStyle(.secondary)
             }
             if picker.choosing { routeFooter }
         }.padding(17).frame(maxHeight:.infinity,alignment:.topLeading)
@@ -346,8 +379,9 @@ struct SelectionChat: View {
                                     Image(systemName:dest.queues || dest.chat.claudeRecord != nil ? "paperplane" : "arrow.up.forward.app")
                                         .font(.system(size:15)).frame(width:40,height:40).contentShape(Rectangle())
                                 }.buttonStyle(.plain).disabled(!picker.canAdd)
-                                    .help(dest.action + " · " + dest.title + " (⌘↩)")
+                                    .help([dest.action + " · " + dest.title + " (⌘↩)",dest.clipboardNotice].compactMap { $0 }.joined(separator:"\n"))
                                     .accessibilityLabel(dest.action + " · " + dest.title)
+                                    .accessibilityHint(dest.clipboardNotice ?? "")
                                 }.id(dest.id).onHover { inside in
                                     if inside { hoveredRow = dest.id } else if hoveredRow == dest.id { hoveredRow = nil }
                                 }

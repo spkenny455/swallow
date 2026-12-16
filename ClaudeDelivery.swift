@@ -22,7 +22,7 @@ import AppKit
     private static func scopedPage(_ node:AXUIElement, id:String) -> AXUIElement? {
         if text(node,kAXRoleAttribute) == "AXWebArea" {
             let raw = text(node,kAXURLAttribute)
-            guard let url = URL(string:raw), url.host == "claude.ai", url.pathComponents == ["/","epitaxy",id] else { return nil }
+            guard let url = URL(string:raw), url.scheme == "https", url.host == "claude.ai", url.pathComponents == ["/","epitaxy",id] else { return nil }
             return node
         }
         for child in children(node) {
@@ -65,11 +65,11 @@ import AppKit
     private static func pause() async throws { try await Task.sleep(nanoseconds:120_000_000) }
 
     private static func transcript(_ file:URL,id:String) -> URL? {
-        guard let data = try? Data(contentsOf:file), let row = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+        guard let data = try? PrivateInput.read(file,limit:8 * 1024 * 1024), let row = try? JSONSerialization.jsonObject(with:data) as? [String:Any],
               row["sessionId"] as? String == id, let cli = row["cliSessionId"] as? String, UUID(uuidString:cli) != nil else { return nil }
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".claude/projects")
         let dirs = (try? FileManager.default.contentsOfDirectory(at:root,includingPropertiesForKeys:nil)) ?? []
-        return dirs.lazy.map { $0.appendingPathComponent(cli + ".jsonl") }.first { FileManager.default.fileExists(atPath:$0.path) }
+        return dirs.lazy.compactMap { PrivateInput.containedFile($0.appendingPathComponent(cli + ".jsonl"),in:root,type:"jsonl") }.first
     }
 
     // Electron exposes one AX line per nonempty paragraph of its contenteditable.
@@ -109,17 +109,31 @@ import AppKit
 
     #endif
     static func send(_ destination:ConversationDestination,input:String,captures:[SelectionAttachment]) async throws {
+        try ConversationRouter.validate(input,captures)
+        let message = ConversationRouter.message(input,captures)
+        var size = message.utf8.count
+        guard size <= AttachmentLimits.messageBytes else { throw ConversationRouter.messageTooLarge }
+        let images = try captures.compactMap(\.outgoingImage).map { image in
+            let png = try AttachmentLimits.png(image)
+            size += png.count
+            guard size <= AttachmentLimits.messageBytes else { throw ConversationRouter.messageTooLarge }
+            return png
+        }
+        try Task.checkCancellation()
         let id = destination.id
         guard AXIsProcessTrusted(), let meta = destination.chat.claudeRecord,
-              let file = transcript(meta,id:id), let history = try? FileHandle(forReadingFrom:file) else {
+              let file = transcript(meta,id:id), let history = try? PrivateInput.openRegularFile(file) else {
             throw fail("Aside couldn’t verify this local Claude session or its Accessibility access.")
         }
         defer { try? history.close() }
         _ = try history.seekToEnd()
-        guard let url = destination.chat.agent.url, let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier:destination.chat.agent.bundle) else {
+        guard let url = destination.chat.agent.url, let appURL = TrustedProviders.app(destination.chat.agent.bundle) else {
             throw fail("Claude Desktop is unavailable.")
         }
         let app = try await NSWorkspace.shared.open([url],withApplicationAt:appURL,configuration:.init())
+        guard TrustedProviders.running(app,id:destination.chat.agent.bundle) else {
+            throw fail("Couldn’t verify the running Claude app. Nothing was pasted.")
+        }
         var editor:AXUIElement?
         for _ in 0..<45 {
             if let target = page(app,id), let match = prompt(target) { editor = match; break }
@@ -127,8 +141,6 @@ import AppKit
         }
         guard let editor else { throw fail("Claude didn’t open the selected conversation. Your message is still here.") }
         guard let area = page(app,id) else { throw fail("Claude changed conversations.") }
-        let message = ConversationRouter.message(input,captures)
-        let images = captures.compactMap(\.image)
         let staged = editorLines(text(editor,kAXValueAttribute))
         let stagedImages = imageButtons(area).count
         guard staged.isEmpty, stagedImages == 0 else {
@@ -137,36 +149,68 @@ import AppKit
         _ = AXUIElementSetAttributeValue(editor,kAXFocusedAttribute as CFString,kCFBooleanTrue)
         guard focused(editor) else { throw fail("Claude’s message field couldn’t receive focus.") }
         func ensureTarget() throws {
-            guard app.isActive, focused(editor), page(app,id) != nil else {
+            try Task.checkCancellation()
+            guard app.isActive, focused(editor), let current = page(app,id),
+                  let currentEditor = prompt(current), CFEqual(currentEditor,editor) else {
                 throw fail("Claude’s active conversation changed. Check its draft before trying again.")
             }
         }
         let board = NSPasteboard.general
-        let saved = (board.pasteboardItems ?? []).map { item in
+        let initialChange = board.changeCount
+        var saved = [NSPasteboardItem]()
+        var savedBytes = 0
+        for item in board.pasteboardItems ?? [] {
             let copy = NSPasteboardItem()
-            for type in item.types { if let data = item.data(forType:type) { copy.setData(data,forType:type) } }
-            return copy
+            for type in item.types {
+                guard let data = item.data(forType:type),
+                      data.count <= AttachmentLimits.messageBytes - savedBytes,
+                      copy.setData(data,forType:type) else {
+                    throw fail("Aside couldn’t safely preserve the clipboard. Use the Claude composer directly.")
+                }
+                savedBytes += data.count
+            }
+            saved.append(copy)
         }
         var owned:Int?
-        defer {
-            if let owned, owned == board.changeCount { board.clearContents(); if !saved.isEmpty { board.writeObjects(saved) } }
+        func ensureClipboard() throws {
+            guard board.changeCount == (owned ?? initialChange) else {
+                throw fail("The clipboard changed during delivery. Check the draft in Claude before retrying.")
+            }
         }
-        for image in images {
+        func restoreClipboard() {
+            if let owned, owned == board.changeCount {
+                board.clearContents()
+                if !saved.isEmpty { board.writeObjects(saved) }
+            }
+            owned = nil
+        }
+        defer { restoreClipboard() }
+        func paste(_ setValue:() -> Bool) throws {
             try ensureTarget()
-            guard let png = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else { throw fail("Couldn’t prepare a captured image.") }
-            board.clearContents()
-            guard board.setData(png,forType:.png) else { throw fail("Couldn’t attach the captured image.") }
+            try ensureClipboard()
+            owned = board.clearContents()
+            guard setValue() else { throw fail("Couldn’t stage the attachment on the clipboard.") }
             owned = board.changeCount
             try key(9,command:true,to:app)
-            try await Task.sleep(nanoseconds:450_000_000)
         }
-        try ensureTarget()
-        board.clearContents()
-        guard board.setString(message,forType:.string) else { throw fail("Couldn’t insert the message.") }
-        owned = board.changeCount
-        try key(9,command:true,to:app)
+        for (index,png) in images.enumerated() {
+            try paste { board.setData(png,forType:.png) }
+            for _ in 0..<32 {
+                try ensureClipboard()
+                guard let area = page(app,id) else { throw fail("Claude changed conversations.") }
+                if imageButtons(area).count == index+1 { break }
+                try await pause()
+            }
+            try ensureTarget()
+            try ensureClipboard()
+            guard let area = page(app,id), imageButtons(area).count == index+1 else {
+                throw fail("Claude hasn’t confirmed the attachment. Check its draft before trying again.")
+            }
+        }
+        try paste { board.setString(message,forType:.string) }
         let expected = editorLines(message)
         for _ in 0..<32 {
+            try ensureClipboard()
             if editorLines(text(editor,kAXValueAttribute)) == expected { break }
             try await pause()
         }
@@ -174,7 +218,11 @@ import AppKit
             throw fail("Couldn’t verify the draft in Claude. Check the conversation before sending.")
         }
         try ensureTarget()
-        guard let current = page(app,id), imageButtons(current).count == images.count,
+        try ensureClipboard()
+        restoreClipboard()
+        try ensureTarget()
+        guard editorLines(text(editor,kAXValueAttribute)) == expected,
+              let current = page(app,id), imageButtons(current).count == images.count,
               let sendButton = find(current,{ node,role in role == "AXButton" && text(node,kAXDescriptionAttribute) == "Send" }),
               AXUIElementPerformAction(sendButton,kAXPressAction as CFString) == .success else {
             throw fail("Claude couldn’t send this draft. Check the message and attachments in Claude.")
@@ -184,6 +232,7 @@ import AppKit
             try await pause()
             if let data = try history.read(upToCount:2_000_000), !data.isEmpty {
                 if receipt.accept(data,text:message,imageCount:images.count) { return }
+                if receipt.exceededLimit { break }
             }
         }
         throw fail("Claude hasn’t confirmed this message. Check the conversation before retrying.")

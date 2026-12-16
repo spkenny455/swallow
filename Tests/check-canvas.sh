@@ -7,7 +7,7 @@ fi
 cd "$(dirname "$0")/.."
 out=$(mktemp -d /private/tmp/aside-canvas-test.XXXXXX)
 echo "$out"
-zstd_prefix="$(brew --prefix zstd)"
+zstd_prefix="$(./zstd-prefix.sh)"
 set --
 for source in *.swift; do
     if [ "$source" != main.swift ]; then set -- "$@" "$source"; fi

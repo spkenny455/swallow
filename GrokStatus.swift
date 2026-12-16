@@ -19,7 +19,7 @@ struct GrokStatus {
             }
             if bits > 0 { name.append(alphabet[(buffer << (5-bits)) & 31]) }
             let url = directory.appendingPathComponent(String(decoding:name,as:UTF8.self)+".blob")
-            guard let data = try? Data(contentsOf:url), let row = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return nil }
+            guard let data = try? PrivateInput.read(url,limit:8 * 1024 * 1024), let row = try? JSONSerialization.jsonObject(with:data) as? [String:Any] else { return nil }
             return row["value"]
         }
         var result = Self()

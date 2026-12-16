@@ -3,8 +3,16 @@ import Foundation
 // Retain only the unfinished JSONL record across reads. Claude can append
 // several records at once or split a large attachment across many reads.
 struct ClaudeReceipt {
+    static let recordLimit = 96 * 1024 * 1024
     private var partial = Data()
+    private(set) var exceededLimit = false
+
     mutating func accept(_ chunk:Data,text:String,imageCount:Int) -> Bool {
+        guard !exceededLimit, chunk.count <= Self.recordLimit - partial.count else {
+            exceededLimit = true
+            partial.removeAll()
+            return false
+        }
         let previousCount = partial.count
         partial.append(chunk)
         if let newline = partial[previousCount...].lastIndex(of:10) {
@@ -33,8 +41,11 @@ struct ClaudeReceipt {
                   row["type"] as? String == "user", let msg = row["message"] as? [String:Any] else { continue }
             if let value = msg["content"] as? String, value == text && imageCount == 0 { return true }
             guard let parts = msg["content"] as? [[String:Any]] else { continue }
-            let strings = parts.compactMap { $0["type"] as? String == "text" ? $0["text"] as? String : nil }
-            if strings.contains(where:{ matchesPastedText($0,text) }), parts.filter({ $0["type"] as? String == "image" }).count == imageCount { return true }
+            guard parts.count == 1 + imageCount else { continue }
+            let texts = parts.filter { $0["type"] as? String == "text" }
+            guard texts.count == 1, let actual = texts[0]["text"] as? String,
+                  matchesPastedText(actual,text) else { continue }
+            if parts.filter({ $0["type"] as? String == "image" }).count == imageCount { return true }
         }
         return false
     }

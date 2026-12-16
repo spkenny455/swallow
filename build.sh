@@ -20,7 +20,7 @@ trap 'rm -rf "$stage"' EXIT
 app="$stage/Aside.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Resources/AsideSwift.svg Resources/AsideSwiftMenu.svg Resources/Aside.icns Resources/Zstandard-LICENSE.txt "$app/Contents/Resources/"
-zstd_prefix="${ZSTD_PREFIX:-$(brew --prefix zstd)}"
+zstd_prefix="$(./zstd-prefix.sh)"
 swiftc -I CZstd -Xcc "-I$zstd_prefix/include" "$zstd_prefix/lib/libzstd.a" -swift-version 5 -O -module-cache-path "$PWD/build/module-cache" "$@" -o "$app/Contents/MacOS/Siderail"
 cp Info.plist "$app/Contents/Info.plist"
 if [ "$mode" = --check ]; then
@@ -32,10 +32,16 @@ if [ "$mode" = --check ]; then
     echo "Production executable linked ($(stat -f %z "$app/Contents/MacOS/Siderail") bytes)."
     exit 0
 fi
-codesign --force --sign "$identity" "$app"
+codesign --force --options runtime --sign "$identity" "$app"
 codesign --verify --strict "$app"
 destination="$PWD/build/Aside.app"
 if [ "$mode" = --ui-tests ]; then destination="$PWD/build/AsideUITests.app"; fi
-ditto "$app" "$destination"
+if [ -e "$destination" ]; then
+    mv "$destination" "$stage/previous.app"
+fi
+mv "$app" "$destination" || {
+    if [ -e "$stage/previous.app" ]; then mv "$stage/previous.app" "$destination"; fi
+    exit 1
+}
 codesign --verify --strict "$destination"
 echo "$destination"

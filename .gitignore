@@ -8,3 +8,15 @@ xcuserdata/
 .env.*
 *.p12
 *.mobileprovision
+
+# Local product captures and preview. Build a public folder with website/package.py.
+/website/dist/assets/*.png
+/website/public-*/
+*.p8
+*.pem
+*.key
+*.keychain*
+Canvas.plist
+*.sqlite*
+*.jsonl
+/PRD.md

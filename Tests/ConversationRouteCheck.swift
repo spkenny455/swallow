@@ -14,8 +14,8 @@ import SQLite3
         let target = PickTarget(pid:0,bundle:nil,app:"Fixture",windowID:1,windowFrame:rect,windowTitle:"Test window",frame:rect,role:"button",element:nil,window:nil,protected:false)
         let cg = CGContext(data:nil,width:4,height:3,bitsPerComponent:8,bytesPerRow:16,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
         cg.setFillColor(red:1,green:0,blue:1,alpha:1); cg.fill(rect)
-        let capture = SelectionAttachment(.init(target:target,fields:[("Label","Selected control")],image:cg.makeImage()))
-        let second = SelectionAttachment(.init(target:target,fields:[("Label","Second control")],image:cg.makeImage()))
+        let capture = SelectionAttachment(.init(target:target,fields:[("Clicked text","Selected control")],image:cg.makeImage()))
+        let second = SelectionAttachment(.init(target:target,fields:[("Clicked text","Second control")],image:cg.makeImage()))
         let file = root.appendingPathComponent("File from Downloads.txt")
         let contents = "Fixture body on two lines.\nA second line with Ω."
         try contents.write(to:file,atomically:true,encoding:.utf8)
@@ -44,6 +44,6 @@ import SQLite3
             print("Unexpected fixture color:",pixel); exit(6)
         }
         guard sqlite3_step(stmt) == SQLITE_DONE else { print("Duplicate queue record"); exit(7) }
-        print("Verified one queued message in the exact disposable thread, verbatim input, two captures with their metadata and decoded PNG pixels and the selected file contents. The picker excluded the internal review thread.")
+        print("Verified one queued message in the exact disposable thread, verbatim input, two captures with their selected text and decoded PNG pixels and the selected file contents. The picker excluded the internal review thread.")
     }
 }

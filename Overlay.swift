@@ -96,7 +96,7 @@ struct Entry: Identifiable {
     }
     func visit(_ item:AttentionItem) {
         let agent = item.agent
-        guard let link = agent.url, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier:agent.bundle) else {
+        guard let link = agent.url, let app = TrustedProviders.app(agent.bundle) else {
             tripNotice = "Couldn’t open " + agent.name
             return
         }
@@ -229,7 +229,7 @@ struct Entry: Identifiable {
             for item in pending where item.allowsBanner && announced[item.id] != item.eventID {
                 let content = UNMutableNotificationContent()
                 content.title = item.agent.name + " · " + (item.status == "Needs input" ? "Needs input" : "New reply")
-                content.body = item.name
+                content.body = "Open Aside to see the conversation."
                 content.userInfo = ["chatID":item.id,"status":item.status,"activity":item.activity]
                 let event = item.eventID
                 announced[item.id] = event

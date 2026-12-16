@@ -1,5 +1,6 @@
 import AppKit
 import SQLite3
+import Darwin
 
 struct ConversationDestination: Identifiable {
     let chat: AttentionItem
@@ -9,6 +10,12 @@ struct ConversationDestination: Identifiable {
     var title: String { chat.name }
     var queues: Bool { UUID(uuidString:id) != nil }
     var action: String { queues ? "Queue in Codex" : chat.claudeRecord != nil ? "Send to Claude" : "Copy message & open" }
+
+    var clipboardNotice: String? {
+        if queues { return nil }
+        if chat.claudeRecord != nil { return "Aside uses your clipboard briefly to deliver attachments and text." }
+        return "Text stays on your clipboard for pasting. Open an attachment to copy its image."
+    }
 
     func matches(_ query: String) -> Bool {
         let label = [title, provider, folder].joined(separator:" ")
@@ -51,22 +58,41 @@ enum ConversationRouter {
     }
 
     static func message(_ input: String, _ captures: [SelectionAttachment]) -> String {
-        input + captures.enumerated().map { index,capture in
+        let allowed = captures.filter { !$0.protected }
+        return input + allowed.enumerated().map { index,capture in
             if let fileName = capture.fileName {
                 return "\n\n— File: " + fileName + " —" + (capture.fileText.map { "\n" + $0 } ?? "")
             }
-            let label = captures.count == 1 ? "Captured selection" : "Selection " + String(index+1)
-            return "\n\n— " + label + " —\n" + description(capture)
+            let label = allowed.count == 1 ? "Captured selection" : "Selection " + String(index+1)
+            var details = capture.selectionText.map { [$0] } ?? []
+            if capture.includeDetails {
+                details.append("App: " + capture.app)
+                if !capture.windowTitle.isEmpty { details.append("Window: " + capture.windowTitle) }
+                details.append("Element: " + capture.role)
+                details += capture.fields.filter { $0.0 != "Selected text" && $0.0 != "Clicked text" }
+                    .map { $0.0 + ": " + $0.1 }
+            }
+            return "\n\n— " + label + " —" + (details.isEmpty ? "" : "\n" + details.joined(separator:"\n"))
         }.joined()
     }
 
-    private static func description(_ capture:SelectionAttachment) -> String {
-        var details = ["App: " + capture.app]
-        if !capture.windowTitle.isEmpty { details.append("Window: " + capture.windowTitle) }
-        details.append("Element: " + capture.role)
-        details += capture.fields.map { $0.0 + ": " + $0.1 }
-        return details.joined(separator:"\n")
+    static func validate(_ input:String, _ captures:[SelectionAttachment]) throws {
+        guard !captures.contains(where:\.protected) else { throw RouteError(detail:"Protected selections can’t be sent.") }
+        guard !captures.contains(where: {
+            $0.fileName == nil && $0.selectionText == nil && $0.outgoingImage == nil && !$0.includeDetails
+        }) else { throw RouteError(detail:"Open the attachment to review extra context, or select a smaller area.") }
+        guard input.utf8.count <= AttachmentLimits.textBytes,
+              captures.allSatisfy({ ($0.fileText?.utf8.count ?? 0) <= AttachmentLimits.textBytes }) else {
+            throw RouteError(detail:"Text and individual text files are limited to 8 MiB.")
+        }
+        let bytes = captures.reduce(input.utf8.count) { count,capture in
+            let fieldBytes = capture.fields.reduce(0) { $0 + $1.0.utf8.count + $1.1.utf8.count }
+            return count + fieldBytes + (capture.fileText?.utf8.count ?? 0)
+        }
+        guard bytes <= AttachmentLimits.messageBytes else { throw messageTooLarge }
     }
+
+    static var messageTooLarge: RouteError { RouteError(detail:"This message exceeds the 64 MiB limit.") }
 
     static var codexExecutable: URL? {
         let paths = [
@@ -86,11 +112,14 @@ enum ConversationRouter {
     static func queue(_ destination: ConversationDestination, input:String, captures:[SelectionAttachment],
                       executable: URL? = codexExecutable) throws {
         guard destination.queues, let executable else { throw RouteError(detail:"Codex CLI is unavailable.") }
-        var items: [[String:Any]] = [["type":"text","text":message(input,captures),"text_elements":[]]]
-        for image in captures.compactMap(\.image) {
-            guard let png = NSBitmapImageRep(cgImage:image).representation(using:.png,properties:[:]) else {
-                throw RouteError(detail:"Couldn’t prepare the selected image.")
-            }
+        try validate(input,captures)
+        let text = message(input,captures)
+        var estimatedBytes = text.utf8.count
+        var items: [[String:Any]] = [["type":"text","text":text,"text_elements":[]]]
+        for image in captures.compactMap(\.outgoingImage) {
+            let png = try AttachmentLimits.png(image)
+            estimatedBytes += 4 * ((png.count + 2) / 3)
+            guard estimatedBytes <= AttachmentLimits.messageBytes else { throw messageTooLarge }
             items.append(["type":"image","url":"data:image/png;base64," + png.base64EncodedString()])
         }
         let receipt = UUID().uuidString.lowercased()
@@ -107,26 +136,65 @@ enum ConversationRouter {
         return UsageWindow.accountLimits(response, now:Date())
     }
 
+    private static var ioFailure: RouteError {
+        RouteError(detail:"No confirmation from Codex. Check the conversation before retrying.")
+    }
+
     private static func request(_ request:[String:Any], executable:URL) throws -> [String:Any] {
         let process = Process(), sink = Pipe(), source = Pipe()
-        process.executableURL = executable
+        let resolved = executable.resolvingSymlinksInPath()
+        #if ASIDE_SECURITY_TESTS
+        let fixture = resolved.lastPathComponent == "sink.py" && ["Tests/evidence/sink.py","Tests/evidence/closed/sink.py"].contains { resolved.path == URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent($0).resolvingSymlinksInPath().path }
+        #else
+        let fixture = false
+        #endif
+        guard fixture || TrustedProviders.valid(resolved,id:"codex") else {
+            throw RouteError(detail:"Couldn’t verify the Codex helper. Nothing was sent.")
+        }
+        process.executableURL = resolved
         process.arguments = ["app-server","--stdio"]
         process.standardInput = sink; process.standardOutput = source; process.standardError = FileHandle.nullDevice
         try process.run()
-        let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }
-        DispatchQueue.global().asyncAfter(deadline:.now()+20,execute:timeout)
+        let input = sink.fileHandleForWriting
+        let output = source.fileHandleForReading
         defer {
-            timeout.cancel()
-            try? sink.fileHandleForWriting.close()
+            try? input.close()
+            try? output.close()
             if process.isRunning { process.terminate() }
-            process.waitUntilExit()
+        }
+        let deadline = ProcessInfo.processInfo.systemUptime + 20
+        let inFD = input.fileDescriptor, outFD = output.fileDescriptor
+        guard fcntl(inFD,F_SETFL,O_NONBLOCK) != -1,
+              fcntl(outFD,F_SETFL,O_NONBLOCK) != -1,
+              fcntl(inFD,F_SETNOSIGPIPE,1) != -1 else { throw ioFailure }
+
+        func wait(_ fd:Int32,_ events:Int16) throws {
+            while true {
+                let remaining = deadline - ProcessInfo.processInfo.systemUptime
+                guard remaining > 0 else { throw ioFailure }
+                var item = pollfd(fd:fd,events:events,revents:0)
+                let result = poll(&item,1,Int32(ceil(remaining * 1000)))
+                if result > 0 { return }
+                if result == 0 || errno != EINTR { throw ioFailure }
+            }
         }
         var buffer = Data()
+        var received = 0
         func send(_ object:[String:Any]) throws {
-            var data = try JSONSerialization.data(withJSONObject:object)
+            var data = try JSONSerialization.data(withJSONObject:object,options:[.withoutEscapingSlashes])
+            guard data.count < AttachmentLimits.messageBytes else { throw messageTooLarge }
             data.append(10)
-            try sink.fileHandleForWriting.write(contentsOf:data)
+            try data.withUnsafeBytes { bytes in
+                var offset = 0
+                while offset < bytes.count {
+                    try wait(inFD,Int16(POLLOUT))
+                    let n = Darwin.write(inFD,bytes.baseAddress!.advanced(by:offset),bytes.count-offset)
+                    if n > 0 { offset += n }
+                    else if n == 0 || (errno != EAGAIN && errno != EINTR) { throw ioFailure }
+                }
+            }
         }
+        var chunk = [UInt8](repeating:0,count:64 * 1024)
         func response(_ id:Int) throws -> [String:Any] {
             while true {
                 if let newline = buffer.firstIndex(of:10) {
@@ -138,9 +206,15 @@ enum ConversationRouter {
                     }
                     return result
                 }
-                let chunk = source.fileHandleForReading.availableData
-                guard !chunk.isEmpty else { throw RouteError(detail:"No confirmation from Codex. Check the conversation before retrying.") }
-                buffer.append(chunk)
+                try wait(outFD,Int16(POLLIN))
+                let count = Darwin.read(outFD,&chunk,chunk.count)
+                if count < 0 && (errno == EAGAIN || errno == EINTR) { continue }
+                guard count > 0 else { throw ioFailure }
+                received += count
+                guard received <= AttachmentLimits.messageBytes else {
+                    throw RouteError(detail:"Codex’s confirmation exceeds the response limit. Check the conversation before retrying.")
+                }
+                buffer.append(contentsOf:chunk.prefix(count))
             }
         }
         try send(["id":1,"method":"initialize","params":[

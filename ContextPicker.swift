@@ -62,6 +62,7 @@ private final class PickSurface: NSView {
     private var timer: Timer?
     private var hoverTask: Task<Void,Never>?
     private var selectionTask: Task<Void,Never>?
+    private var deliveryTask: Task<Void,Never>?
     private var keyMonitor: Any?
     private var lastPoint: CGPoint?
     private var generation = 0
@@ -77,6 +78,14 @@ private final class PickSurface: NSView {
     var choosing: Bool { page != .compose }
     @Published private(set) var earlierCaptures: [SelectionAttachment] = []
     var captures: [SelectionAttachment] { earlierCaptures + (context.map { [SelectionAttachment($0)] } ?? []) }
+    func includeDetails(_ include:Bool, at index:Int) {
+        guard !routing, captures.indices.contains(index) else { return }
+        if earlierCaptures.indices.contains(index) {
+            earlierCaptures[index].includeDetails = include
+        } else {
+            context?.includeDetails = include
+        }
+    }
     var canAdd: Bool { (context != nil || !earlierCaptures.isEmpty) && context?.imageStatus != "Capturing selection…" && !routing }
     private var adding = false
     @Published private(set) var provider = ""
@@ -173,7 +182,7 @@ private final class PickSurface: NSView {
                 case .success:
                     draft = ""
                     feedback = "Queued in " + destination.title
-                    if let url = destination.chat.agent.url, let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier:destination.chat.agent.bundle) {
+                    if let url = destination.chat.agent.url, let app = TrustedProviders.app(destination.chat.agent.bundle) {
                         do {
                             _ = try await NSWorkspace.shared.open([url],withApplicationAt:app,configuration:.init())
                             if token == generation { close(restore:false) }
@@ -186,7 +195,7 @@ private final class PickSurface: NSView {
                 if token == generation { routing = false }
             }
         } else if destination.chat.claudeRecord != nil {
-            Task {
+            deliveryTask = Task {
                 do {
                     try await ClaudeDelivery.send(destination,input:input,captures:attachments)
                     guard token == generation else { return }
@@ -196,14 +205,24 @@ private final class PickSurface: NSView {
                     feedback = error.localizedDescription
                 }
                 routing = false
+                deliveryTask = nil
             }
         } else {
-            guard let url = destination.chat.agent.url, let appURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier:destination.chat.agent.bundle) else {
+            do {
+                try ConversationRouter.validate(input,attachments)
+            } catch {
+                routing = false; feedback = error.localizedDescription; return
+            }
+            let message = ConversationRouter.message(input,attachments)
+            guard message.utf8.count <= AttachmentLimits.messageBytes else {
+                routing = false; feedback = ConversationRouter.messageTooLarge.localizedDescription; return
+            }
+            guard let url = destination.chat.agent.url, let appURL = TrustedProviders.app(destination.chat.agent.bundle) else {
                 routing = false; feedback = destination.provider + " is unavailable."; return
             }
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
-            guard pasteboard.setString(ConversationRouter.message(input,attachments),forType:.string) else {
+            guard pasteboard.setString(message,forType:.string) else {
                 routing = false; feedback = "Couldn’t copy the message."; return
             }
             NSWorkspace.shared.open([url],withApplicationAt:appURL,configuration:.init()) { app,_ in
@@ -451,10 +470,16 @@ private final class PickSurface: NSView {
             guard !Task.isCancelled, token == generation else { return }
             guard var result else { selectionTask = nil; return }
             stopPicking()
-            let captureImage = !result.target.protected && CGPreflightScreenCaptureAccess()
-            if !result.target.protected {
-                result.imageStatus = captureImage ? "Capturing selection…" : "Screenshot access required"
+            guard !result.target.protected else {
+                selectionTask = nil
+                feedback = "Protected fields can’t be attached."
+                if preview == nil { showPreview(at:point) }
+                else { preview?.makeKeyAndOrderFront(nil) }
+                adding = false
+                return
             }
+            let captureImage = CGPreflightScreenCaptureAccess()
+            result.imageStatus = captureImage ? "Capturing selection…" : "Screenshot access required"
             if adding, let context { earlierCaptures.append(SelectionAttachment(context)); feedback = "" }
             context = result
             if adding {
@@ -467,6 +492,7 @@ private final class PickSurface: NSView {
             if captureImage {
                 result.image = await ScreenInspector.snapshot(for:result.target)
                 guard !Task.isCancelled, token == generation else { return }
+                result.includeDetails = context?.includeDetails ?? false
                 result.imageStatus = result.image == nil ? "Image unavailable for this window" : ""
                 context = result
 
@@ -519,6 +545,7 @@ private final class PickSurface: NSView {
         generation += 1
         filePanel?.cancel(nil); filePanel = nil
         selectionTask?.cancel(); selectionTask = nil
+        deliveryTask?.cancel(); deliveryTask = nil
         stopPicking()
         let restoreFocus = restore && preview != nil && NSApp.isActive
         preview?.orderOut(nil); preview?.contentView = nil; preview = nil

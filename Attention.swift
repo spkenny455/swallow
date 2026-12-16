@@ -96,7 +96,8 @@ struct AttentionItem: Equatable {
             let id = column(0), title = column(1)
             if UUID(uuidString: id) != nil {
                 if column(3) == "inProgress" {
-                    if let prompt = pendingQuestion(at: URL(fileURLWithPath: column(2)), turn: column(4)) {
+                    if let path = PrivateInput.containedFile(URL(fileURLWithPath:column(2)),in:root.appendingPathComponent("sessions"),type:"jsonl"),
+                       let prompt = pendingQuestion(at:path,turn:column(4)) {
                         pending.append(Self(id:id,name:title,status:"Needs input",activity:sqlite3_column_double(statement,5),request:prompt))
                     }
                 } else { replies.append(Self(id:id,name:title,status:"Unread reply",activity:sqlite3_column_double(statement,5))) }
@@ -132,7 +133,7 @@ struct AttentionItem: Equatable {
     }
 
     static func pendingQuestion(at url:URL, turn:String) -> String? {
-        guard let file = try? FileHandle(forReadingFrom:url) else { return nil }
+        guard let file = try? PrivateInput.openRegularFile(url) else { return nil }
         defer { try? file.close() }
         let end = (try? file.seekToEnd()) ?? 0
         try? file.seek(toOffset:end > 1_000_000 ? end - 1_000_000 : 0)
