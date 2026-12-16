@@ -1,5 +1,5 @@
 import Foundation
-#if !ASIDE_BACKGROUND
+#if !SWALLOW_BACKGROUND
 import AppKit
 #endif
 
@@ -76,7 +76,7 @@ import AppKit
         precondition(BudgetProvider.gemini.detected(home:providerHome,installed:{ _ in false }))
         try! FileManager.default.removeItem(at:providerHome)
         print("PASS provider detection for absent Gemini, desktop installation, and CLI configuration")
-        #if !ASIDE_BACKGROUND
+        #if !SWALLOW_BACKGROUND
         let state = State(pinDefaults:UserDefaults(suiteName:"local.siderail.fixture.overview")!)
         state.pins = [:]
         state.windows = (1...11).map { n in

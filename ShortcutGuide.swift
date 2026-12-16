@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Only actions recognized by Aside reach the guide. Never collect typed text.
+/// Only actions recognized by Swallow reach the guide. Never collect typed text.
 enum GuideAction: Hashable {
     case rail, back, slot, direct, up, down, confirm, alongside, split, directSplit
     case canvas, erase, undo, redo, sheet, send, tear, shortcuts
@@ -119,7 +119,7 @@ struct ShortcutGuide: View {
 
     init(availableHeight:CGFloat,close:@escaping () -> Void) {
         super.init(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
-        title = "Aside keyboard shortcuts"
+        title = "Swallow keyboard shortcuts"
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear

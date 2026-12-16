@@ -7,7 +7,7 @@ trap 'rm -rf "$scratch"' EXIT
 prefix="$(./zstd-prefix.sh)"
 
 compile_check() {
-    swiftc -parse-as-library -D ASIDE_BACKGROUND -swift-version 5 -O -warnings-as-errors \
+    swiftc -parse-as-library -D SWALLOW_BACKGROUND -swift-version 5 -O -warnings-as-errors \
         -module-cache-path "$PWD/build/module-cache" -I CZstd -Xcc "-I$prefix/include" "$prefix/lib/libzstd.a" \
         PrivateInput.swift RailMotion.swift Usage.swift ClaudeUsage.swift ClaudeStatus.swift GrokStatus.swift Agents.swift Attention.swift CanvasBook.swift ClaudeReceipt.swift ImageCrop.swift \
         "Tests/$1.swift" -o "$scratch/$1"

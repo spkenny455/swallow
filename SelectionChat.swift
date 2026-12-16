@@ -161,7 +161,7 @@ struct SelectionChat: View {
                         if let dest = picker.destination {
                             Text(dest.provider).font(.system(size:12)).foregroundStyle(.secondary)
                         }
-                        Text(picker.destination?.title ?? (picker.localOnly ? "Keep in Aside" : "Choose conversation"))
+                        Text(picker.destination?.title ?? (picker.localOnly ? "Keep in Swallow" : "Choose conversation"))
                             .font(.system(size:17,weight:.semibold)).lineLimit(1)
                     }.contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(picker.routing)
@@ -262,8 +262,8 @@ struct SelectionChat: View {
     private var sidebar: some View {
         VStack(alignment:.leading,spacing:14) {
             HStack(spacing:9) {
-                if let mark = NSImage(named:"AsideSwift") { Image(nsImage:mark).resizable().frame(width:24,height:24) }
-                Text("Aside").font(.system(size:19,weight:.semibold))
+                if let mark = NSImage(named:"SwallowMark") { Image(nsImage:mark).resizable().frame(width:24,height:24) }
+                Text("Swallow").font(.system(size:19,weight:.semibold))
             }.padding(.bottom,8)
             if picker.page == .conversations {
                 ForEach(Array(picker.providers.enumerated()),id:\.element) { index,name in
@@ -401,7 +401,7 @@ struct SelectionChat: View {
         VStack(alignment:.leading,spacing:10) {
             Divider()
             VStack(alignment:.leading,spacing:9) {
-                Button("Keep in Aside    ⌘L") { picker.finishChoosing(nil) }
+                Button("Keep in Swallow    ⌘L") { picker.finishChoosing(nil) }
                 if picker.destination != nil || picker.localOnly {
                     Button("Clear destination    ⌘⌫",action:picker.clearDestination)
                 }

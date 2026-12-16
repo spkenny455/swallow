@@ -10,7 +10,7 @@ html = (src / 'index.html').read_text()
 start = html.index('<section class="stills ')
 end = html.index('<section class="end">',start)
 html = html[:start] + html[end:]
-files = ['aside.css','demo.js','assets/meadow.webp','assets/swift.svg']
+files = ['swallow.css','demo.js','assets/meadow.webp','assets/swallow.svg']
 for name in files:
     (out / name).parent.mkdir(exist_ok=True)
     shutil.copyfile(src / name,out / name)

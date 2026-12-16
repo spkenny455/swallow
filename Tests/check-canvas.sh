@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
-if [ "${ASIDE_INTERACTIVE_TESTS:-}" != 1 ]; then
-    echo "This test takes over the desktop. Use an isolated test session and set ASIDE_INTERACTIVE_TESTS=1." >&2
+if [ "${SWALLOW_INTERACTIVE_TESTS:-}" != 1 ]; then
+    echo "This test takes over the desktop. Use an isolated test session and set SWALLOW_INTERACTIVE_TESTS=1." >&2
     exit 2
 fi
 cd "$(dirname "$0")/.."
-out=$(mktemp -d /private/tmp/aside-canvas-test.XXXXXX)
+out=$(mktemp -d /private/tmp/swallow-canvas-test.XXXXXX)
 echo "$out"
 zstd_prefix="$(./zstd-prefix.sh)"
 set --

@@ -68,7 +68,7 @@ struct CanvasBook: Codable {
 // One atomic local archive. Images travel with the sheet, file references never read file contents.
 final class CanvasStore {
     let url: URL
-    private let queue = DispatchQueue(label:"local.aside.canvas.save",qos:.utility)
+    private let queue = DispatchQueue(label:"local.swallow.canvas.save",qos:.utility)
     // Access only on queue. A synchronous close may race a completed write
     // whose callback is still waiting for the main thread.
     private var written: UUID?

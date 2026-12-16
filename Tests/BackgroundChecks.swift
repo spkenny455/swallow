@@ -5,7 +5,7 @@ import CoreGraphics
 @main struct BackgroundChecks {
     @MainActor static func main() async throws {
         let fm = FileManager.default
-        let home = fm.temporaryDirectory.appendingPathComponent("aside-check-" + UUID().uuidString)
+        let home = fm.temporaryDirectory.appendingPathComponent("swallow-check-" + UUID().uuidString)
         try fm.createDirectory(at:home,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:home) }
         railMotion()

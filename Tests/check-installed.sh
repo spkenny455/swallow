@@ -1,11 +1,11 @@
 #!/bin/sh
 set -eu
-if [ "${ASIDE_INTERACTIVE_TESTS:-}" != 1 ]; then
-    echo "This test takes over the desktop. Use an isolated test session and set ASIDE_INTERACTIVE_TESTS=1." >&2
+if [ "${SWALLOW_INTERACTIVE_TESTS:-}" != 1 ]; then
+    echo "This test takes over the desktop. Use an isolated test session and set SWALLOW_INTERACTIVE_TESTS=1." >&2
     exit 2
 fi
 cd "$(dirname "$0")/.."
-app="$PWD/build/AsideUITests.app"
+app="$PWD/build/SwallowUITests.app"
 [ -d "$app" ] || { echo "Run ./build.sh --ui-tests first." >&2; exit 2; }
 scratch=$(mktemp -d /private/tmp/siderail-check.XXXXXX)
 fixture="$scratch/SiderailWindowFixture.app"
@@ -21,7 +21,7 @@ fi
 sed -e 's/local.siderail.overlay/local.siderail.windowfixture/' -e 's/<string>Siderail<\//<string>WindowFixture<\//g' -e 's/<key>LSUIElement<\/key><true\/>/<key>LSUIElement<\/key><false\/>/' Info.plist > "$fixture/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "Window Fixture" "$fixture/Contents/Info.plist"
 plutil -replace CFBundleName -string "Window Fixture" "$fixture/Contents/Info.plist"
-plutil -insert CFBundleURLTypes -json '[{"CFBundleURLSchemes":["aside-fixture"],"CFBundleTypeRole":"Viewer"}]' "$fixture/Contents/Info.plist"
+plutil -insert CFBundleURLTypes -json '[{"CFBundleURLSchemes":["swallow-fixture"],"CFBundleTypeRole":"Viewer"}]' "$fixture/Contents/Info.plist"
 swiftc Tests/WindowFixture.swift -module-cache-path "$scratch/modules" -o "$fixture/Contents/MacOS/WindowFixture"
 codesign --force --sign - "$fixture"
 if [ "${1:-}" = "--tear-test" ]; then

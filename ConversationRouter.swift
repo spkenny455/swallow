@@ -13,7 +13,7 @@ struct ConversationDestination: Identifiable {
 
     var clipboardNotice: String? {
         if queues { return nil }
-        if chat.claudeRecord != nil { return "Aside uses your clipboard briefly to deliver attachments and text." }
+        if chat.claudeRecord != nil { return "Swallow uses your clipboard briefly to deliver attachments and text." }
         return "Text stays on your clipboard for pasting. Open an attachment to copy its image."
     }
 
@@ -143,7 +143,7 @@ enum ConversationRouter {
     private static func request(_ request:[String:Any], executable:URL) throws -> [String:Any] {
         let process = Process(), sink = Pipe(), source = Pipe()
         let resolved = executable.resolvingSymlinksInPath()
-        #if ASIDE_SECURITY_TESTS
+        #if SWALLOW_SECURITY_TESTS
         let fixture = resolved.lastPathComponent == "sink.py" && ["Tests/evidence/sink.py","Tests/evidence/closed/sink.py"].contains { resolved.path == URL(fileURLWithPath:FileManager.default.currentDirectoryPath).appendingPathComponent($0).resolvingSymlinksInPath().path }
         #else
         let fixture = false
@@ -218,7 +218,7 @@ enum ConversationRouter {
             }
         }
         try send(["id":1,"method":"initialize","params":[
-            "clientInfo":["name":"aside","title":"Aside","version":"0.1"],
+            "clientInfo":["name":"swallow","title":"Swallow","version":"0.1"],
             "capabilities":["experimentalApi":true]]])
         _ = try response(1)
         try send(["method":"initialized"])

@@ -182,7 +182,7 @@ private final class SlotMenuItem: NSMenuItem {
 
 @MainActor final class EdgeRail: NSObject, NSPopoverDelegate {
     private let state: State
-    private let window = PassivePanel("Aside window rail",radius:13)
+    private let window = PassivePanel("Swallow window rail",radius:13)
     private let handle = NSImageView()
     private var restingFrame = NSRect.zero
     private var expandedFrame = NSRect.zero
@@ -252,11 +252,11 @@ private final class SlotMenuItem: NSMenuItem {
         shortcuts.imagePosition = .imageOnly
         shortcuts.contentTintColor = .secondaryLabelColor
         shortcuts.toolTip = "Keyboard shortcuts · Tap left ⌘ then ?"
-        handle.image = NSImage(named:"AsideSwift")
+        handle.image = NSImage(named:"SwallowMark")
         handle.imageScaling = .scaleProportionallyUpOrDown
-        handle.identifier = NSUserInterfaceItemIdentifier("aside-swift")
+        handle.identifier = NSUserInterfaceItemIdentifier("swallow-bird")
         handle.setAccessibilityElement(true)
-        handle.setAccessibilityLabel("Aside. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off. Shift-click to send context to an agent.")
+        handle.setAccessibilityLabel("Swallow. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off. Shift-click to send context to an agent.")
         window.surface.clipsToBounds = true
         contents.wantsLayer = true
         window.surface.addSubview(window.backdrop)

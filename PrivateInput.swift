@@ -34,7 +34,7 @@ enum PrivateInput {
         while let chunk = try file.read(upToCount:min(256 * 1024, limit + 1 - result.count)), !chunk.isEmpty {
             result.append(chunk)
             guard result.count <= limit else {
-                throw NSError(domain:"Aside.Attachments",code:2,userInfo:[
+                throw NSError(domain:"Swallow.Attachments",code:2,userInfo:[
                     NSLocalizedDescriptionKey:"This file exceeds the \(limit.formatted(.byteCount(style:.memory))) size limit."
                 ])
             }

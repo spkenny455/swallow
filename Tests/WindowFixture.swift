@@ -111,7 +111,7 @@ let observation = DistributedNotificationCenter.default().addObserver(forName:No
 }
 final class FixtureLinks:NSObject, NSApplicationDelegate {
     func application(_ application:NSApplication, open urls:[URL]) {
-        guard let url = urls.first, url.scheme == "aside-fixture", url.host == "threads",
+        guard let url = urls.first, url.scheme == "swallow-fixture", url.host == "threads",
               url.path == "/beta" else { return }
         windows.first { $0.title == "Siderail Test Beta" }?.makeKeyAndOrderFront(nil)
         application.activate(ignoringOtherApps:true)

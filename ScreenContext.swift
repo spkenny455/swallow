@@ -59,7 +59,7 @@ struct SelectionAttachment {
     var fileText: String?
 
     init(canvas:CGImage,notes:String) {
-        app = "Aside Canvas"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
+        app = "Swallow Canvas"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
         role = notes.isEmpty ? "Canvas image" : "Canvas image and notes"
         image = canvas; fields = []; imageStatus = ""
         protected = false
@@ -78,7 +78,7 @@ struct SelectionAttachment {
         } else {
             let data = try PrivateInput.read(url,limit:AttachmentLimits.textBytes)
             guard let content = String(data:data,encoding:.utf8), !content.contains("\0") else {
-                throw NSError(domain:"Aside.Attachments",code:1,userInfo:[NSLocalizedDescriptionKey:"Choose a UTF-8 text file or an image."])
+                throw NSError(domain:"Swallow.Attachments",code:1,userInfo:[NSLocalizedDescriptionKey:"Choose a UTF-8 text file or an image."])
             }
             role = "Text contents"; image = nil; fileText = content
         }
@@ -327,6 +327,6 @@ enum AttachmentLimits {
     }
 
     private static func error(_ detail:String) -> NSError {
-        NSError(domain:"Aside.Attachments",code:2,userInfo:[NSLocalizedDescriptionKey:detail])
+        NSError(domain:"Swallow.Attachments",code:2,userInfo:[NSLocalizedDescriptionKey:detail])
     }
 }

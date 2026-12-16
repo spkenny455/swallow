@@ -3,9 +3,9 @@
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>Siderail</string>
 <key>CFBundleIdentifier</key><string>local.siderail.overlay</string>
-<key>CFBundleName</key><string>Aside</string>
-<key>CFBundleDisplayName</key><string>Aside</string>
-<key>CFBundleIconFile</key><string>Aside</string>
+<key>CFBundleName</key><string>Swallow</string>
+<key>CFBundleDisplayName</key><string>Swallow</string>
+<key>CFBundleIconFile</key><string>Swallow</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>1</string>
 <key>CFBundleShortVersionString</key><string>0.1</string>

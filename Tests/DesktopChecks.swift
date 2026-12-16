@@ -1,4 +1,4 @@
-#if ASIDE_UI_TESTS
+#if SWALLOW_UI_TESTS
 import AppKit
 import SwiftUI
 import Carbon
@@ -208,7 +208,7 @@ extension Coordinator {
                 }
             }
             canvasKey()
-            guard await wait({ canvas?.visible == true && NSApp.keyWindow?.title == "Aside Canvas" }),
+            guard await wait({ canvas?.visible == true && NSApp.keyWindow?.title == "Swallow Canvas" }),
                   let pad = canvas, !edgeRail.isVisible else { print("Canvas launch failed"); exit(31) }
             pad.board.edit(CGPoint(x:80,y:90),initial:"Fixture note")
             canvasKey()
@@ -280,7 +280,7 @@ extension Coordinator {
         }
         func renderPicker(_ name:String) async {
             guard let arg = CommandLine.arguments.firstIndex(of:"--render-chat"), arg+1 < CommandLine.arguments.count,
-                  let panel = NSApp.windows.first(where:{ $0.title == "Aside selection chat" }) else { return }
+                  let panel = NSApp.windows.first(where:{ $0.title == "Swallow selection chat" }) else { return }
             do {
                 let content = try await SCShareableContent.currentProcess
                 guard let window = content.windows.first(where:{ Int($0.windowID) == panel.windowNumber }),
@@ -301,7 +301,7 @@ extension Coordinator {
             print("Screen Recording is off. Verified metadata preview and screenshot permission state.")
         }
         let question = "What does this button do?"
-        guard await wait({ NSApp.isActive && NSApp.keyWindow?.title == "Aside selection chat" }) else {
+        guard await wait({ NSApp.isActive && NSApp.keyWindow?.title == "Swallow selection chat" }) else {
             print("Local chat never received focus"); exit(12)
         }
         guard await wait({ picker.page == .agents && !picker.loadingRoutes && !picker.providers.isEmpty }) else { print("Agent chooser did not open automatically"); exit(14) }
@@ -358,12 +358,12 @@ extension Coordinator {
         guard await wait({ picker.choosingFile }) else { print("Attach file did not open the native chooser"); exit(14) }
         try? await Task.sleep(nanoseconds:750_000_000)
         key(kVK_Escape,[])
-        guard await wait({ !picker.choosingFile && NSApp.keyWindow?.title == "Aside selection chat" }),
+        guard await wait({ !picker.choosingFile && NSApp.keyWindow?.title == "Swallow selection chat" }),
               picker.destination?.id == expected, picker.draft == question else { print("Cancel file selection lost the draft",picker.choosingFile,picker.draft == question,picker.destination?.id == expected,NSApp.keyWindow?.title ?? "none"); exit(14) }
         await renderPicker("composer")
         guard hasChatElement("Add context",press:true), await wait({ picker.hovered != nil }) else { print("Add did not reopen picker"); exit(14) }
         key(kVK_Escape,[])
-        guard await wait({ NSApp.keyWindow?.title == "Aside selection chat" && picker.destination?.id == expected }),
+        guard await wait({ NSApp.keyWindow?.title == "Swallow selection chat" && picker.destination?.id == expected }),
               picker.captures.count == 1, picker.draft == question else { print("Cancel add lost draft"); exit(14) }
         guard hasChatElement("Add context",press:true), await wait({ picker.hovered != nil }) else { exit(14) }
         for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
@@ -438,7 +438,7 @@ extension Coordinator {
         guard let arg = CommandLine.arguments.firstIndex(of:"--render-chat") else { exit(14) }
         let directory = URL(fileURLWithPath:CommandLine.arguments[arg+1]).deletingLastPathComponent().appendingPathComponent("file-choice")
         let file = directory.appendingPathComponent("Sample.txt")
-        let contents = "Aside native file picker fixture."
+        let contents = "Swallow native file picker fixture."
         do {
             try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
             try contents.write(to:file,atomically:true,encoding:.utf8)
@@ -499,7 +499,7 @@ extension Coordinator {
         NSApp.terminate(nil)
     }
 
-    func verifyAsideRail() async {
+    func verifySwallowRail() async {
         let defaults = UserDefaults(suiteName:"local.siderail.fixture.placement")!
         let rail = EdgeRail(state:state, defaults:defaults)
         rail.show()
@@ -507,7 +507,7 @@ extension Coordinator {
               let surface = window.contentView,
               let mark = surface.subviews.compactMap({ $0 as? NSImageView }).first,
               let image = mark.image, image.isValid, menuMark != nil,
-              Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String == "Aside"
+              Bundle.main.object(forInfoDictionaryKey:"CFBundleDisplayName") as? String == "Swallow"
         else { fatalError("Missing branded panel or glyph") }
         @MainActor func visibleLabels(_ view:NSView) -> [String] {
             guard !view.isHidden && view.alphaValue > 0 else { return [] }
@@ -521,7 +521,7 @@ extension Coordinator {
             rail.setExpanded(true)
             try? await Task.sleep(nanoseconds:350_000_000)
             let labels = visibleLabels(surface)
-            precondition(mark.isHidden && labels.contains("Windows") && !labels.contains("Aside") && !window.isKeyWindow)
+            precondition(mark.isHidden && labels.contains("Windows") && !labels.contains("Swallow") && !window.isKeyWindow)
             rail.setExpanded(false)
             try? await Task.sleep(nanoseconds:350_000_000)
             precondition(window.frame.size == NSSize(width:36,height:36) && !mark.isHidden)
@@ -532,7 +532,7 @@ extension Coordinator {
         state.windows = (1...12).map { n in
             let id = "test-window-" + String(n)
             return Entry(id:id,name:id,detail:"Fixture",symbol:"macwindow",
-                         pin:Pin(bundle:"local.aside.test",appName:"Fixture",title:id),
+                         pin:Pin(bundle:"local.swallow.test",appName:"Fixture",title:id),
                          element:AXUIElementCreateApplication(Int32(n))) { opened = id }
         }
         let source = state.windows[2].id
@@ -582,7 +582,7 @@ extension Coordinator {
         precondition(restored.numbered.last!.entry.id == source && restored.numbered[2].entry.id == target)
         state.pins = savedPins
         print("Verified native row drag, slot 3 to 2, shortcut dispatch, click, unpinned insert, overflow, pin persistence and outside-drop cancellation.")
-        print("Verified 36-point Aside tile, packaged artwork, passive Windows header and collapse on all three edges.")
+        print("Verified 36-point Swallow tile, packaged artwork, passive Windows header and collapse on all three edges.")
         rail.hide()
         NSApp.terminate(nil)
     }
@@ -644,7 +644,7 @@ extension Coordinator {
                 precondition(!state.railNotifications.contains { $0.id == item.id })
                 print("Verified live unread reply appeared in the rail and its button opened Codex.")
             } else {
-                state.openConversation(item,link:URL(string:"aside-fixture://threads/beta")!,app:app)
+                state.openConversation(item,link:URL(string:"swallow-fixture://threads/beta")!,app:app)
                 for _ in 0..<60 where state.returnWindow == nil || !focused(beta) { try? await Task.sleep(nanoseconds:50_000_000) }
                 precondition(focused(beta) && state.railNotifications.count == 1)
                 state.railNotifications = []
@@ -825,7 +825,7 @@ extension Coordinator {
             modifier(kVK_RightCommand,right)
             await key(kVK_ANSI_2,right)
             modifier(kVK_RightCommand,[])
-            precondition(focused(beta) && !edgeRail.detailsVisible,"Right Command-2 missed Aside's window")
+            precondition(focused(beta) && !edgeRail.detailsVisible,"Right Command-2 missed Swallow's window")
         }
         let betaAX = beta.element!
         func placeFixture(_ element:AXUIElement,_ frame:CGRect) {
@@ -1079,7 +1079,7 @@ extension Coordinator {
         precondition(!edgeRail.detailsVisible && focused(beta))
         sideShortcut.stop()
         edgeRail.hide()
-        print("Verified foreground left Command-2, Aside right Command-2, plain digits, visible arrow selection, Return activation and Escape dismissal.")
+        print("Verified foreground left Command-2, Swallow right Command-2, plain digits, visible arrow selection, Return activation and Escape dismissal.")
         var button: CFTypeRef?
         guard AXUIElementCopyAttributeValue(original,kAXCloseButtonAttribute as CFString,&button) == .success,
               let button, AXUIElementPerformAction(button as! AXUIElement,kAXPressAction as CFString) == .success else { exit(10) }

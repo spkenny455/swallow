@@ -122,7 +122,7 @@ private struct CanvasMessage:View {
     }
 }
 
-@MainActor final class AsideCanvas {
+@MainActor final class SwallowCanvas {
     private let panel:CanvasPanel
     let board:CanvasView
     let session:CanvasSession
@@ -137,7 +137,7 @@ private struct CanvasMessage:View {
         board = CanvasView(session)
         board.setAccessibilityHelp("Drag to draw. Double-click to type. Shift-drag to select or move. Space-drag to pan.")
         panel = CanvasPanel(contentRect:NSRect(x:0,y:0,width:1050,height:700),styleMask:[.borderless],backing:.buffered,defer:false)
-        panel.title = "Aside Canvas"
+        panel.title = "Swallow Canvas"
         panel.board = board
         panel.backgroundColor = .clear
         panel.isOpaque = false

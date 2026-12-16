@@ -6,20 +6,20 @@ case "${1:-}" in
     --ui-tests|"")
         identity="${SIDERAIL_SIGN_IDENTITY:-$(security find-identity -v -p codesigning | awk '/"Apple Development:/{print $2; exit}')}"
         if [ -z "$identity" ]; then
-            echo "Aside needs an Apple Development signing identity for stable Accessibility access." >&2
+            echo "Swallow needs an Apple Development signing identity for stable Accessibility access." >&2
             exit 1
         fi ;;
     *) echo "Usage: $0 [--check | --ui-tests]" >&2; exit 2 ;;
 esac
 mode="${1:-}"
 set -- *.swift
-if [ "$mode" = --ui-tests ]; then set -- -D ASIDE_UI_TESTS "$@" Tests/DesktopChecks.swift; fi
+if [ "$mode" = --ui-tests ]; then set -- -D SWALLOW_UI_TESTS "$@" Tests/DesktopChecks.swift; fi
 mkdir -p build/module-cache
 stage=$(mktemp -d "$PWD/build/staging.XXXXXX")
 trap 'rm -rf "$stage"' EXIT
-app="$stage/Aside.app"
+app="$stage/Swallow.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp Resources/AsideSwift.svg Resources/AsideSwiftMenu.svg Resources/Aside.icns Resources/Zstandard-LICENSE.txt "$app/Contents/Resources/"
+cp Resources/SwallowMark.svg Resources/SwallowMenu.svg Resources/Swallow.icns Resources/Zstandard-LICENSE.txt "$app/Contents/Resources/"
 zstd_prefix="$(./zstd-prefix.sh)"
 swiftc -I CZstd -Xcc "-I$zstd_prefix/include" "$zstd_prefix/lib/libzstd.a" -swift-version 5 -O -module-cache-path "$PWD/build/module-cache" "$@" -o "$app/Contents/MacOS/Siderail"
 cp Info.plist "$app/Contents/Info.plist"
@@ -34,8 +34,8 @@ if [ "$mode" = --check ]; then
 fi
 codesign --force --options runtime --sign "$identity" "$app"
 codesign --verify --strict "$app"
-destination="$PWD/build/Aside.app"
-if [ "$mode" = --ui-tests ]; then destination="$PWD/build/AsideUITests.app"; fi
+destination="$PWD/build/Swallow.app"
+if [ "$mode" = --ui-tests ]; then destination="$PWD/build/SwallowUITests.app"; fi
 if [ -e "$destination" ]; then
     mv "$destination" "$stage/previous.app"
 fi

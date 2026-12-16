@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")/.."
-scratch=$(mktemp -d /private/tmp/aside-router-test.XXXXXX)
+scratch=$(mktemp -d /private/tmp/swallow-router-test.XXXXXX)
 trap 'rm -rf "$scratch"' EXIT
 export CODEX_HOME="$scratch"
 python3 - <<'PY'
@@ -12,7 +12,7 @@ thread = str(uuid.uuid4())
 stamp = "2026-12-11T12:00:00.000Z"
 rollout = root / "sessions/2026/12/11" / f"rollout-2026-12-11T12-00-00-{thread}.jsonl"
 rollout.parent.mkdir(parents=True)
-meta = dict(id=thread, timestamp=stamp, cwd=str(root), originator="aside-fixture", cli_version="0.1.0", source="cli", model_provider="openai")
+meta = dict(id=thread, timestamp=stamp, cwd=str(root), originator="swallow-fixture", cli_version="0.1.0", source="cli", model_provider="openai")
 rollout.write_text(json.dumps(dict(timestamp=stamp, type="session_meta", payload=meta)) + "\n")
 PY
 # Initialize the isolated history index. The deliberately missing thread cannot execute.

@@ -202,7 +202,7 @@ private struct MiniGlyph: View {
                     self.displayedFrame = image
                 },stopped:{ [weak self] in self?.remove() })
                 let capture = SCStream(filter:filter,configuration:config,delegate:listener)
-                try capture.addStreamOutput(listener,type:.screen,sampleHandlerQueue:DispatchQueue(label:"aside.live.frames",qos:.userInitiated))
+                try capture.addStreamOutput(listener,type:.screen,sampleHandlerQueue:DispatchQueue(label:"swallow.live.frames",qos:.userInitiated))
                 receiver = listener
                 stream = capture
                 try await capture.startCapture()
@@ -303,7 +303,7 @@ private struct MiniGlyph: View {
             notice("Choose an accessible window without protected content."); return
         }
         guard CGPreflightScreenCaptureAccess() else {
-            notice("Allow screen recording for Aside in System Settings to use Tear Off."); return
+            notice("Allow screen recording for Swallow in System Settings to use Tear Off."); return
         }
         guard !rect.isNull, rect.width >= 12, rect.height >= 12,
               let screen = NSScreen.screens.first(where:{ $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else {
@@ -389,7 +389,7 @@ private struct MiniGlyph: View {
                 guard let self, let mini, self.expanded === mini, !self.entered, !self.focused(mini),
                       let origin, let front = WindowTarget.focusedElement(in:NSWorkspace.shared.frontmostApplication),
                       CFEqual(origin.element,front) else { return }
-                NSLog("Aside Tear Off: restoring focus after unminimize")
+                NSLog("Swallow Tear Off: restoring focus after unminimize")
                 _ = mini.source.restore()
             }
         }

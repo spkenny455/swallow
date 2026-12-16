@@ -1,16 +1,18 @@
-<img src="Resources/AsideSwift.svg" alt="Aside Swift" width="64" height="64">
+<img src="Resources/SwallowMark.svg" alt="Swallow" width="64" height="64">
 
-# Aside
+# Swallow
 
-Aside is a keyboard-driven workspace switcher for macOS. Pin individual windows, keep a live piece of another app on top, and sketch on a scratchpad without leaving your work. Agent integrations are optional. Aside has no bundled model.
+[swallow.fyi](https://swallow.fyi)
+
+Swallow is a keyboard-driven workspace switcher for macOS. Pin individual windows, keep a live piece of another app on top, and sketch on a scratchpad without leaving your work. Agent integrations are optional. Swallow has no bundled model.
 
 ## Build from source
 
 Use a Mac with Xcode 26 or newer, its command-line tools, Git and Python 3 for the checks. Open Xcode to finish setup. To run the app with a stable signing identity, add your Apple account in Xcode Settings and create an Apple Development certificate under Manage Certificates. You can run the build check and offline tests without one.
 
 ```sh
-git clone https://github.com/spkenny455/aside.git
-cd aside
+git clone https://github.com/spkenny455/swallow.git
+cd swallow
 ./prepare-zstd.sh
 ./build.sh --check
 ```
@@ -19,20 +21,20 @@ The dependency script downloads Zstandard 1.6.0, verifies its SHA-256 and compil
 
 ### Install for your account
 
-Quit any running copy of Aside first. Run these commands from the checkout for a first install.
+Quit any running copy of Swallow first. Run these commands from the checkout for a first install.
 
 ```sh
 ./build.sh
 mkdir -p "$HOME/Applications"
-ditto build/Aside.app "$HOME/Applications/Aside.app"
-open "$HOME/Applications/Aside.app"
+ditto build/Swallow.app "$HOME/Applications/Swallow.app"
+open "$HOME/Applications/Swallow.app"
 ```
 
-The build selects the first Apple Development identity. To choose another, set `SIDERAIL_SIGN_IDENTITY` to its signing fingerprint. The historical Siderail executable and bundle ID preserve macOS permissions across compatible builds. The plist declares macOS 14 as the minimum. The compiler deployment target depends on the local SDK. Liquid Glass requires macOS 26.
+The build selects the first Apple Development identity. To choose another, set `SIDERAIL_SIGN_IDENTITY` to its signing fingerprint. The historical Canvas storage folder, Siderail executable and bundle ID preserve macOS permissions across compatible builds. The plist declares macOS 14 as the minimum. The compiler deployment target depends on the local SDK. Liquid Glass requires macOS 26.
 
 ### First use
 
-Open Aside in the menu bar to grant Accessibility for window controls. Grant Screen Recording if you want live previews or captured images. Pin a window from the rail, then try these shortcuts.
+Open Swallow in the menu bar to grant Accessibility for window controls. Grant Screen Recording if you want live previews or captured images. Pin a window from the rail, then try these shortcuts.
 
 | Action | Keys |
 | --- | --- |
@@ -53,20 +55,20 @@ Open Aside in the menu bar to grant Accessibility for window controls. Grant Scr
 
 These checks use synthetic records, temporary storage, a local test receiver and offscreen rendering. They do not send real messages or require access to your conversations. Run `./Tests/check-background.sh --benchmark` for the optional synthetic workload.
 
-**Interactive tests control the desktop.** Use a separate, disposable macOS session without personal accounts. The default executable excludes the interactive verifier. The `--ui-tests` build produces `build/AsideUITests.app` with that verifier enabled. The installed-app and Canvas scripts also require `ASIDE_INTERACTIVE_TESTS=1`. The separate routing integration script invokes the installed Codex CLI against a disposable home. None of these integrations run in the background suite.
+**Interactive tests control the desktop.** Use a separate, disposable macOS session without personal accounts. The default executable excludes the interactive verifier. The `--ui-tests` build produces `build/SwallowUITests.app` with that verifier enabled. The installed-app and Canvas scripts also require `SWALLOW_INTERACTIVE_TESTS=1`. The separate routing integration script invokes the installed Codex CLI against a disposable home. None of these integrations run in the background suite.
 
 ## Permissions and data
 
 - Accessibility supports shortcuts, window discovery, focus, tiling, picking elements and Claude handoff. Screen Recording supports selection images and live Tear Off panels. Notifications are optional.
 - Canvas stores notes, ink, view state, file references and embedded image copies in `~/Library/Application Support/Aside/Canvas.plist`. Pins, notification state and preferences use macOS user defaults.
-- Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Aside. Missing or stale data can affect limits, unread status and destinations. The Codex usage cache keeps file stamps and derived limits in memory.
+- Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Swallow. Missing or stale data can affect limits, unread status and destinations. The Codex usage cache keeps file stamps and derived limits in memory.
 - A handoff includes selected text or the clicked control, its selected image where available, and files you explicitly attach. Inspect an attachment to include its extra context. Window titles, URLs, document paths, and images of larger text fields require opting in. Check visible pixels before sharing. Accessibility protection depends on what the source app reports. Codex uses a local CLI queue and checks its receipt. Claude delivery controls the desktop app and uses the clipboard, then checks the local transcript. Copy-and-open destinations place text on the clipboard for manual delivery. A provider can process submitted content remotely. A queue receipt does not establish that an agent replied. Clipboard history tools may retain copies. Provider signing identities are checked before handoff. Unsigned helpers are rejected. Text files are limited to 8 MiB, images to 25 MiB and 32 megapixels, and outgoing messages to 64 MiB including encoding. The local Canvas archive limit is 256 MiB.
 
 ## Source and distribution
 
 `main.swift` coordinates the app. Window discovery, rail presentation, shortcuts and splitting are separate from the Canvas, selection and routing code. `Tests/` holds both the background checks and the opt-in desktop verifier.
 
-The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Aside is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
+The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Swallow is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
 
 ## Local checks before committing
 

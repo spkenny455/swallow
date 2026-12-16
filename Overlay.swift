@@ -76,7 +76,7 @@ struct Entry: Identifiable {
             refreshWindows(for:running,background:true)
             return
         }
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
         let scanOwners = CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-picker","--verify-canvas"].contains($0) }) ? running.filter { $0.bundleIdentifier == "local.siderail.windowfixture" } : running
     #else
         let scanOwners = running
@@ -202,7 +202,7 @@ struct Entry: Identifiable {
                 (try? ConversationRouter.accountLimits(executable:executable)) ?? []
             }.value
             codexRefresh.finish(rows,now:Date())
-            if rows.isEmpty { NSLog("Aside: Codex account usage unavailable. Backing off before the next check.") }
+            if rows.isEmpty { NSLog("Swallow: Codex account usage unavailable. Backing off before the next check.") }
         }
     }
 
@@ -229,7 +229,7 @@ struct Entry: Identifiable {
             for item in pending where item.allowsBanner && announced[item.id] != item.eventID {
                 let content = UNMutableNotificationContent()
                 content.title = item.agent.name + " · " + (item.status == "Needs input" ? "Needs input" : "New reply")
-                content.body = "Open Aside to see the conversation."
+                content.body = "Open Swallow to see the conversation."
                 content.userInfo = ["chatID":item.id,"status":item.status,"activity":item.activity]
                 let event = item.eventID
                 announced[item.id] = event

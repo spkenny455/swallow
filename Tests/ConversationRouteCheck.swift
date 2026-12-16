@@ -6,7 +6,7 @@ import SQLite3
 @main struct ConversationRouteCheck {
     static func main() throws {
         guard let path = ProcessInfo.processInfo.environment["CODEX_HOME"],
-              URL(fileURLWithPath:path).lastPathComponent.hasPrefix("aside-router-test.") else { exit(2) }
+              URL(fileURLWithPath:path).lastPathComponent.hasPrefix("swallow-router-test.") else { exit(2) }
         let root = URL(fileURLWithPath:path)
         let destinations = ConversationRouter.codex(at:root)
         guard destinations.count == 1, let dest = destinations.first, dest.matches("codex") else { exit(3) }

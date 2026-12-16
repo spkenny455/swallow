@@ -4,22 +4,22 @@ import Combine
 import UserNotifications
 
 @MainActor final class Coordinator: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
-    #if ASIDE_UI_TESTS
-    let state = State(pinDefaults:CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-aside-rail","--verify-picker","--verify-canvas"].contains($0) }) ? UserDefaults(suiteName:"local.siderail.fixture.pins")! : .standard)
+    #if SWALLOW_UI_TESTS
+    let state = State(pinDefaults:CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-swallow-rail","--verify-picker","--verify-canvas"].contains($0) }) ? UserDefaults(suiteName:"local.siderail.fixture.pins")! : .standard)
     #else
     let state = State(pinDefaults:.standard)
     #endif
     let picker = ContextPicker()
     let tearOff = TearOff()
-    private(set) var canvas: AsideCanvas?
+    private(set) var canvas: SwallowCanvas?
     var edgeRail: EdgeRail!
     private var edgeObservers = Set<AnyCancellable>()
     private var status: NSStatusItem!
     lazy var menuMark: NSImage? = {
-        guard let image = NSImage(named:"AsideSwiftMenu")?.copy() as? NSImage else { return nil }
+        guard let image = NSImage(named:"SwallowMenu")?.copy() as? NSImage else { return nil }
         image.size = NSSize(width:19,height:19)
         image.isTemplate = true
-        image.accessibilityDescription = "Aside"
+        image.accessibilityDescription = "Swallow"
         return image
     }()
     private var hotkey: EventHotKeyRef?
@@ -76,7 +76,7 @@ import UserNotifications
     )
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
         if let i = CommandLine.arguments.firstIndex(of:"--verify-claude-receipt"), i+1 < CommandLine.arguments.count {
             let id = CommandLine.arguments[i+1]
             Task {
@@ -92,9 +92,9 @@ import UserNotifications
             NSApp.terminate(nil)
             return
         }
-    #if ASIDE_UI_TESTS
-        if CommandLine.arguments.contains("--verify-aside-rail") {
-            Task { await verifyAsideRail() }
+    #if SWALLOW_UI_TESTS
+        if CommandLine.arguments.contains("--verify-swallow-rail") {
+            Task { await verifySwallowRail() }
             return
         }
         if CommandLine.arguments.contains("--verify-pin-actions") {
@@ -117,7 +117,7 @@ import UserNotifications
         menu.addItem(withTitle:"Accessibility…",action:#selector(windowAccess),keyEquivalent:"").target = self
         menu.addItem(withTitle:"Screen Recording…",action:#selector(screenAccess),keyEquivalent:"").target = self
         menu.addItem(.separator())
-        menu.addItem(withTitle: "Quit Aside", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        menu.addItem(withTitle: "Quit Swallow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
 
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
@@ -145,7 +145,7 @@ import UserNotifications
             self?.status.button?.image = count == 0 ? self?.menuMark : NSImage(systemSymbolName:"bell.badge",accessibilityDescription:"\(count) notifications")
         }
         UNUserNotificationCenter.current().delegate = self
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
         let verifying = CommandLine.arguments.contains("--verify-ui") || CommandLine.arguments.contains("--verify-canvas")
         let preferences = verifying ? UserDefaults(suiteName: "local.siderail.fixture.placement")! : .standard
     #else
@@ -198,7 +198,7 @@ import UserNotifications
         }
         windowRefresh?.tolerance = 1
         updateAgentTimer()
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
         if CommandLine.arguments.contains("--verify-picker") {
             Task { await verifyPicker() }
         }
@@ -214,7 +214,7 @@ import UserNotifications
         if CommandLine.arguments.contains("--request-screen-access"), !CGPreflightScreenCaptureAccess() {
             picker.enableImage()
         }
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
         if CommandLine.arguments.contains("--verify-ui") {
             DispatchQueue.main.asyncAfter(deadline: .now()+1) { self.verifyUI() }
         }
@@ -260,14 +260,14 @@ import UserNotifications
         do {
             if canvas == nil {
                 let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
                 let path = CommandLine.arguments.contains("--verify-canvas")
-                    ? FileManager.default.temporaryDirectory.appendingPathComponent("aside-test-\(UUID())/Canvas.plist")
+                    ? FileManager.default.temporaryDirectory.appendingPathComponent("swallow-test-\(UUID())/Canvas.plist")
                     : base.appendingPathComponent("Aside/Canvas.plist")
     #else
                 let path = base.appendingPathComponent("Aside/Canvas.plist")
     #endif
-                let pad = try AsideCanvas(url:path)
+                let pad = try SwallowCanvas(url:path)
                 pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
                 pad.onClose = { [weak self] in self?.edgeRail.show() }
                 pad.board.handoff = { [weak self,weak pad] attachment in
@@ -334,7 +334,7 @@ import UserNotifications
     }
 }
 
-#if !ASIDE_UI_TESTS
+#if !SWALLOW_UI_TESTS
 if CommandLine.arguments.contains(where:{ $0.hasPrefix("--verify-") }) {
     fputs("Interactive verifiers require a dedicated test build.\n",stderr)
     exit(2)

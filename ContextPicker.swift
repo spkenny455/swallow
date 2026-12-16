@@ -341,7 +341,7 @@ private final class PickSurface: NSView {
             }
             let hint = floating ? "Click to tear off   ·   Drag to crop   ·   ⇧ Click for agents" : "Click to select   ·   Esc to cancel"
             let guide = NSHostingView(rootView:HStack(spacing:8) {
-                Image(nsImage:NSImage(named:"AsideSwiftMenu") ?? NSImage()).resizable().frame(width:17,height:17)
+                Image(nsImage:NSImage(named:"SwallowMenu") ?? NSImage()).resizable().frame(width:17,height:17)
                 Text(hint).font(.system(size:12,weight:.medium))
                 Divider().frame(height:14)
                 Button("Choose file…  ⌘O",action:self.chooseFile).buttonStyle(.plain)
@@ -527,7 +527,7 @@ private final class PickSurface: NSView {
         sourceApp = NSWorkspace.shared.frontmostApplication
         let chat = panel(previewFrame(),acceptsTyping:true)
         chat.hasShadow = true
-        chat.title = "Aside selection chat"
+        chat.title = "Swallow selection chat"
         let host = NSHostingView(rootView:SelectionChat(picker:self))
         host.sizingOptions = []
         chat.contentView = host

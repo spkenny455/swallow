@@ -10,7 +10,7 @@ import Carbon
         setbuf(stdout,nil)
         let dir = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         let path = dir.appendingPathComponent("test-\(UUID()).plist")
-        let pad = try AsideCanvas(url:path)
+        let pad = try SwallowCanvas(url:path)
         let s = pad.session, v = pad.board
         let screen = NSScreen.main!
         pad.show(on:screen)
@@ -253,7 +253,7 @@ import Carbon
         precondition(s.book.page == 1)
         v.changePage(-1)
         pad.dismiss()
-        let fresh = try AsideCanvas(url:path)
+        let fresh = try SwallowCanvas(url:path)
         let book = fresh.session.book
         precondition(book.sheets.count == 2 && book.page == 1 && book.sheets[0].items.count == n && book.sheets[0].origin == old.origin && book.sheets[0].scale == old.scale)
         precondition(book.sheets[0].items[n-2].bitmap == image)

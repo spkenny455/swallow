@@ -86,19 +86,19 @@ import AppKit
         return buttons
     }
 
-    #if ASIDE_UI_TESTS
+    #if SWALLOW_UI_TESTS
     static func verifyFixtureReceipt(_ id:String) throws {
         let home = FileManager.default.homeDirectoryForCurrentUser
         guard let item = ClaudeStatus.read(home:home,forRouting:true).destinations.first(where:{ $0.id == id }),
               let meta = item.claudeRecord, let data = try? Data(contentsOf:meta),
               let row = try JSONSerialization.jsonObject(with:data) as? [String:Any],
-              let dir = row["cwd"] as? String, dir.hasPrefix("/private/tmp/aside-claude-delivery."),
+              let dir = row["cwd"] as? String, dir.hasPrefix("/private/tmp/swallow-claude-delivery."),
               let file = transcript(meta,id:id) else { throw fail("Disposable fixture is missing.") }
-        let message = "Aside delivery check. Use no tools. Reply only with ASIDE-DELIVERED followed by the color in the attached image."
+        let message = "Swallow delivery check. Use no tools. Reply only with SWALLOW-DELIVERED followed by the color in the attached image."
         let bounds = CGRect(x:0,y:0,width:48,height:48)
         let cg = CGContext(data:nil,width:48,height:48,bitsPerComponent:8,bytesPerRow:192,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.noneSkipLast.rawValue)!
         cg.setFillColor(red:1,green:0,blue:1,alpha:1); cg.fill(bounds)
-        let target = PickTarget(pid:0,bundle:nil,app:"Aside fixture",windowID:1,windowFrame:bounds,windowTitle:"Color swatch",frame:bounds,role:"image",element:nil,window:nil,protected:false)
+        let target = PickTarget(pid:0,bundle:nil,app:"Swallow fixture",windowID:1,windowFrame:bounds,windowTitle:"Color swatch",frame:bounds,role:"image",element:nil,window:nil,protected:false)
         let attachment = SelectionAttachment(.init(target:target,fields:[],image:cg.makeImage()))
         let content = try Data(contentsOf:file)
         let expected = ConversationRouter.message(message,[attachment])
@@ -123,7 +123,7 @@ import AppKit
         let id = destination.id
         guard AXIsProcessTrusted(), let meta = destination.chat.claudeRecord,
               let file = transcript(meta,id:id), let history = try? PrivateInput.openRegularFile(file) else {
-            throw fail("Aside couldn’t verify this local Claude session or its Accessibility access.")
+            throw fail("Swallow couldn’t verify this local Claude session or its Accessibility access.")
         }
         defer { try? history.close() }
         _ = try history.seekToEnd()
@@ -165,7 +165,7 @@ import AppKit
                 guard let data = item.data(forType:type),
                       data.count <= AttachmentLimits.messageBytes - savedBytes,
                       copy.setData(data,forType:type) else {
-                    throw fail("Aside couldn’t safely preserve the clipboard. Use the Claude composer directly.")
+                    throw fail("Swallow couldn’t safely preserve the clipboard. Use the Claude composer directly.")
                 }
                 savedBytes += data.count
             }
