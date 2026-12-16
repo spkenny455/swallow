@@ -84,12 +84,11 @@ import AppKit
                   pin:Pin(bundle:"local.siderail.windowfixture",appName:"Fixture",title:"Sample \(n)",document:nil),
                   element:AXUIElementCreateApplication(Int32(n))) {}
         }
-        state.displays = [Entry(id:"display-0",name:"Main",detail:"",symbol:"display") {}]
-        precondition(state.rows.count == 11)
+        precondition(state.numbered.count == 11)
         precondition(state.numbered.compactMap(\.slot) == State.slotOrder)
         precondition(state.numbered[9].entry.id == "w10" && state.numbered[9].slot == 0)
         state.assign(state.windows[3],slot:1)
-        precondition(state.numbered.first?.entry.id == "w4" && Set(state.rows.map(\.id)).count == 11)
+        precondition(state.numbered.first?.entry.id == "w4" && Set(state.numbered.map { $0.entry.id }).count == 11)
         let saved = state.numbered.first!.pinKey!
         let original = state.windows
         state.assign(original[7],slot:2)
@@ -127,13 +126,8 @@ import AppKit
         precondition(state.numbered.compactMap(\.slot) == State.slotOrder)
         state.pins = [:]
         state.windows = []
-        state.apps = [Entry(id:"app-1",name:"Fixture",detail:"",symbol:"app") {}]
-        precondition(state.rows.isEmpty)
-        state.query = "fixture"
-        precondition(state.rows.count == 1 && state.rows[0].id == "app-1")
-        state.query = "/window fixture"
-        precondition(state.rows.isEmpty)
-        print("PASS automatic ⌘1–0, pin identity and placement, closed pins, no app fallback, single-display omission, historical replies, new replies, pending input, dismiss and renotify.")
+        precondition(state.numbered.isEmpty)
+        print("PASS automatic 1–0, pin identity and placement, closed pins, historical replies, new replies, pending input, dismiss and renotify.")
         #endif
     }
 }

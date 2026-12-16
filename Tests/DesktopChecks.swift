@@ -501,7 +501,7 @@ extension Coordinator {
 
     func verifyAsideRail() async {
         let defaults = UserDefaults(suiteName:"local.siderail.fixture.placement")!
-        let rail = EdgeRail(state:state, open:{}, defaults:defaults)
+        let rail = EdgeRail(state:state, defaults:defaults)
         rail.show()
         guard let window = NSApp.windows.first(where:{ $0.windowNumber == rail.number }),
               let surface = window.contentView,
@@ -594,7 +594,7 @@ extension Coordinator {
         state.refresh()
         while state.scanningWindows { try? await Task.sleep(nanoseconds:40_000_000) }
         let placement = UserDefaults(suiteName:"local.siderail.fixture.placement")!
-        edgeRail = EdgeRail(state:state,open:{},defaults:placement)
+        edgeRail = EdgeRail(state:state,defaults:placement)
         let area = NSScreen.main!.visibleFrame
         let cursor = NSEvent.mouseLocation
         let farEdge = NSPoint(x:cursor.x < area.midX ? area.maxX : area.minX,y:area.midY)
@@ -868,7 +868,7 @@ extension Coordinator {
                     ready = fits(first.element!,halves.0) && fits(second.element!,halves.1) && focused(second)
                     if !ready { try? await Task.sleep(nanoseconds:1_000_000) }
                 } while !ready && ProcessInfo.processInfo.systemUptime-start < 4
-                guard ready else { print("Timing failed",n,"frames",WindowSplit.frame(of:first.element!) as Any,WindowSplit.frame(of:second.element!) as Any,"expected",halves,"focus",focused(second),"notice",state.notice); exit(16) }
+                guard ready else { print("Timing failed",n,"frames",WindowSplit.frame(of:first.element!) as Any,WindowSplit.frame(of:second.element!) as Any,"expected",halves,"focus",focused(second),"notice",state.tripNotice); exit(16) }
                 samples.append((ProcessInfo.processInfo.systemUptime-start)*1000)
                 let up = CGEvent(keyboardEventSource:nil,virtualKey:secondCode,keyDown:false)!
                 up.flags = right
@@ -1067,6 +1067,10 @@ extension Coordinator {
         precondition(edgeRail.selectedID == beta.id && focused(alpha))
         await key(kVK_UpArrow,.maskSecondaryFn)
         precondition(edgeRail.selectedID == alpha.id)
+        await key(kVK_UpArrow,.maskSecondaryFn)
+        precondition(edgeRail.selectedID == state.numbered.last?.entry.id && focused(alpha))
+        await key(kVK_DownArrow,.maskSecondaryFn)
+        precondition(edgeRail.selectedID == alpha.id && focused(alpha))
         await key(kVK_DownArrow,.maskSecondaryFn)
         await key(kVK_Return)
         precondition(focused(beta) && !edgeRail.detailsVisible)
@@ -1150,132 +1154,11 @@ extension Coordinator {
                     exit(1)
                 }
             }
-            @MainActor func key(_ code:UInt16,_ chars:String,_ flags:NSEvent.ModifierFlags = []) async {
-                let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,timestamp:ProcessInfo.processInfo.systemUptime,
-                    windowNumber:panel.windowNumber,context:nil,characters:chars,charactersIgnoringModifiers:chars,isARepeat:false,keyCode:code)!
-                NSApp.postEvent(event,atStart:false)
-                try? await Task.sleep(nanoseconds:240_000_000)
-                if panel != nil && panel?.isKeyWindow != true { print("Key \(code) left panel without focus; active=\(NSApp.isActive), front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")") }
-            }
             let titles = ["Siderail Test Alpha","Siderail Test Beta"]
             guard let fixture = NSRunningApplication.runningApplications(withBundleIdentifier: "local.siderail.windowfixture").first else { fatalError("Missing test fixture") }
             // A sleeping pin remains visible and owns its explicit shortcut.
             state.pins = [3:Pin(bundle:"local.siderail.absentfixture",appName:"Fixture",title:"Closed design draft",preferredSlot:3)]
-            @MainActor func verifyExpanded() async {
-                require(panel?.isKeyWindow == true, "Expanded panel was not key on show")
-                await key(43,",",.command)
-                require(state.page == .settings)
-                await key(53,"\u{1b}")
-                for _ in 0..<20 where state.page == .settings { try? await Task.sleep(nanoseconds: 100_000_000) }
-                require(panel?.isKeyWindow == true && state.page == .navigate, "After Escape page=\(state.page) key=\(panel?.isKeyWindow == true)")
-                print("Settings opened and Escape returned to Overview through the native event queue.")
-                while state.scanningWindows { try? await Task.sleep(nanoseconds:100_000_000) }
-                print("Accessibility trust: \(AXIsProcessTrusted()); fixture windows: \(state.windows.count)")
-                if !state.windowAccess {
-                    require(state.rows.allSatisfy { !$0.id.hasPrefix("app-") })
-                    print("Verified denied-access state. Cross-app window switch requires system consent.")
-                    NSApp.terminate(nil)
-                    return
-                }
-                print("Checking typed search")
-                await key(3,"f")
-                await key(34,"i")
-                await key(45,"n")
-                await key(2,"d")
-                require(state.query == "find" && state.rows.contains(where:{ $0.name == "Finder" }),"Typing did not find Finder")
-                await key(0,"a",.command)
-                await key(44,"/")
-                for (code,c) in [(13,"w"),(34,"i"),(45,"n"),(2,"d"),(31,"o"),(13,"w"),(49," "),(11,"b"),(14,"e"),(17,"t"),(0,"a")] {
-                    await key(UInt16(code),c)
-                }
-                print("Checking scoped search")
-                guard state.windowMode, state.rows.count == 1, let expected = state.rows[0].element else { fatalError("Window search did not isolate Beta") }
-                await key(36,"\r")
-                try? await Task.sleep(nanoseconds:350_000_000)
-                for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier != "local.siderail.windowfixture" { try? await Task.sleep(nanoseconds: 80_000_000) }
-                guard panel?.isVisible != true, let front = NSWorkspace.shared.frontmostApplication, front.bundleIdentifier == "local.siderail.windowfixture" else {
-                    print("Return focus failed; expanded=\(panel?.isVisible == true), notice=\(state.notice), fixtureFront=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == "local.siderail.windowfixture")")
-                    exit(1)
-                }
-                var focusedResult: CFTypeRef?
-                let axOwner = AXUIElementCreateApplication(front.processIdentifier)
-                guard AXUIElementCopyAttributeValue(axOwner,kAXFocusedWindowAttribute as CFString,&focusedResult) == .success,
-                      let focusedResult, CFEqual(focusedResult,expected) else { fatalError("Search focused the wrong window") }
-                print("Verified typing find found Finder; /window beta and Return focused the exact Beta window")
-                showRail()
-                while state.scanningWindows { try? await Task.sleep(nanoseconds:100_000_000) }
-                for title in titles {
-                    let target = state.numbered.first { $0.entry.name == title }
-                    guard let target, let digit = target.slot else { fatalError("Missing test window: " + title) }
-                    let keys:[Int:UInt16] = [1:18,2:19,3:20,4:21,5:23,6:22,7:26,8:28,9:25,0:29]
-                    await key(keys[digit]!,String(digit),.command)
-                    try? await Task.sleep(nanoseconds:350_000_000)
-                    for _ in 0..<30 where NSWorkspace.shared.frontmostApplication?.bundleIdentifier != "local.siderail.windowfixture" {
-                        try? await Task.sleep(nanoseconds:80_000_000)
-                    }
-                    guard panel?.isVisible != true, let front = NSWorkspace.shared.frontmostApplication,
-                          front.bundleIdentifier == "local.siderail.windowfixture" else { fatalError("Window owner did not activate") }
-                    var focused: CFTypeRef?
-                    let owner = AXUIElementCreateApplication(front.processIdentifier)
-                    guard AXUIElementCopyAttributeValue(owner,kAXFocusedWindowAttribute as CFString,&focused) == .success,
-                          let selected = target.entry.element, let focused, CFEqual(focused,selected) else { fatalError("Wrong window focused") }
-                    print("Verified ⌘\(digit) focused " + title)
-                    showRail()
-                    while state.scanningWindows { try? await Task.sleep(nanoseconds:100_000_000) }
-                }
-                if let fileArg = CommandLine.arguments.firstIndex(of: "--fixture-document") {
-                    let document = URL(fileURLWithPath: CommandLine.arguments[fileArg + 1])
-                    @MainActor func search(_ term: String) async {
-                        await key(0, "a", .command)
-                        guard let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor else {
-                            print("Workspace search lost the text cursor")
-                            exit(1)
-                        }
-                        editor.insertText(term, replacementRange: editor.selectedRange())
-                        for _ in 0..<150 {
-                            if state.query == term && !state.searchingFiles { break }
-                            try? await Task.sleep(nanoseconds: 100_000_000)
-                        }
-                        require(state.query == term && !state.searchingFiles, "Search text matched=\(state.query == term), gathering=\(state.searchingFiles), text length=\(state.query.count)")
-                    }
-                    await search(document.deletingPathExtension().lastPathComponent)
-                    print("Filename check: \(state.fileRows.count) results, fixture locations: " + state.fileRows.filter { $0.name == document.lastPathComponent }.map(\.detail).joined(separator: ", "))
-                    require(state.fileRows.contains { $0.id == "file-" + document.path }, "Filename lookup missed fixture")
-                    let phrase = CommandLine.arguments[fileArg + 2]
-                    await search(phrase)
-                    guard let match = state.rows.firstIndex(where: { $0.id == "file-" + document.path && $0.detail.hasPrefix("In document") }) else { fatalError("Body-only lookup missed fixture") }
-                    for _ in 0..<match { await key(125, "") }
-                    // Only exercise the default open action when this fixture opens in TextEdit.
-                    guard let editorURL = NSWorkspace.shared.urlForApplication(toOpen: document),
-                          Bundle(url: editorURL)?.bundleIdentifier == "com.apple.TextEdit" else { fatalError("RTF fixture requires TextEdit") }
-                    await key(36, "\r")
-                    var opened: AXUIElement?
-                    for _ in 0..<70 {
-                        if let editor = NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.TextEdit").first {
-                            opened = WindowTarget.list(for: editor.processIdentifier, appName: "TextEdit").first {
-                                $0.document.flatMap { URL(string: $0) }?.standardizedFileURL == document.standardizedFileURL
-                            }?.element
-                        }
-                        if opened != nil { break }
-                        try? await Task.sleep(nanoseconds: 100_000_000)
-                    }
-                    guard panel == nil, let opened else { fatalError("Return did not open fixture document") }
-                    var closeButton: CFTypeRef?
-                    if AXUIElementCopyAttributeValue(opened, kAXCloseButtonAttribute as CFString, &closeButton) == .success, let closeButton {
-                        AXUIElementPerformAction(closeButton as! AXUIElement, kAXPressAction as CFString)
-                    }
-                    print("Verified filename search and body-only phrase search; Return opened the exact RTF in TextEdit.")
-
-                } else {
-                    dismiss(restore:true)
-                }
-            }
-            if CommandLine.arguments.contains("--pin-check") {
-                dismiss(restore:true)
-                while state.scanningWindows { try? await Task.sleep(nanoseconds:100_000_000) }
-            } else {
-                await verifyExpanded()
-            }
+            while state.scanningWindows { try? await Task.sleep(nanoseconds:100_000_000) }
             func systemKey(_ code: CGKeyCode, _ flags: CGEventFlags) async {
                 var held = CGEventFlags()
                 let modifiers: [(CGEventFlags, CGKeyCode)] = [(.maskCommand,flags.rawValue & 0x10 != 0 ? 54 : 55), (.maskShift,56), (.maskAlternate,58)]
@@ -1359,14 +1242,14 @@ extension Coordinator {
             guard let provider = BudgetProvider.allCases.first(where:{ state.usage[$0.rawValue] != nil }) else { fatalError("Missing test usage provider") }
             await clickControl("budget-" + provider.rawValue)
             require(edgeRail.budgetDetailsVisible,"Budget click did not open details")
-            // Full search dismisses the popover. Closing search restores the held rail.
-            showRail()
+            edgeRail.toggleGuide()
             try? await Task.sleep(nanoseconds:220_000_000)
-            dismiss(restore:true)
-            try? await Task.sleep(nanoseconds:350_000_000)
-            require(edgeRail.detailsVisible && !edgeRail.budgetDetailsVisible,"Search did not restore held rail")
+            require(edgeRail.guide?.isVisible == true && !edgeRail.budgetDetailsVisible && fixture.isActive,
+                    "Guide should replace budget details without taking keyboard focus")
+            await clickControl("rail-shortcuts")
+            require(edgeRail.guide == nil && edgeRail.detailsVisible,"Guide did not return to the held rail")
             await clickControl("rail-keep-open")
-            print("Verified Keep open, plain budget heading and clickable provider, and held rail restoration after search.")
+            print("Verified Keep open, plain budget heading and clickable provider.")
             guard let dest = state.windows.first(where: { $0.name == "Siderail Test Beta" }),
                   let button = edgeRail.button(for: dest.id), let selected = dest.element else { fatalError("Missing collapsed window button") }
             for id in state.numbered.filter({ $0.entry.element == nil }).map({ $0.entry.id }) {
@@ -1427,8 +1310,8 @@ extension Coordinator {
             var focus: CFTypeRef?
             let owner = AXUIElementCreateApplication(fixture.processIdentifier)
             require(AXUIElementCopyAttributeValue(owner, kAXFocusedWindowAttribute as CFString, &focus) == .success)
-            require(focus.map { CFEqual($0, selected) } == true && edgeRail.isVisible && panel == nil)
-            print("Verified left, bottom and right rail placements and direct Beta window selection with search collapsed.")
+            require(focus.map { CFEqual($0, selected) } == true && edgeRail.isVisible)
+            print("Verified left, bottom and right rail placements and direct Beta window selection.")
             let digitCodes: [CGKeyCode] = [29,18,19,20,21,23,22,26,28,25]
             for title in titles {
                 guard let target = state.numbered.first(where:{ $0.entry.name == title }),
@@ -1438,7 +1321,7 @@ extension Coordinator {
                 await systemKey(digitCodes[slot], CGEventFlags.maskCommand.union(CGEventFlags(rawValue:0x10)))
                 var current: CFTypeRef?
                 require(AXUIElementCopyAttributeValue(owner,kAXFocusedWindowAttribute as CFString,&current) == .success)
-                require(current.map { CFEqual($0,expected) } == true && fixture.isActive && panel == nil,"Global shortcut missed exact window")
+                require(current.map { CFEqual($0,expected) } == true && fixture.isActive,"Global shortcut missed exact window")
                 print("Verified global right Command-\(slot) focused \(title) from the collapsed rail")
             }
             guard let dragButton = edgeRail.button(for:alpha.id) else { fatalError("Missing drag source") }
@@ -1473,23 +1356,9 @@ extension Coordinator {
             print("Verified passive hover, plain budget percentages, pointer exit, and dragging from the rail header to the bottom")
             require(state.hotkeyOK, "Another process owns Option-Space")
             await systemKey(CGKeyCode(kVK_Space), .maskAlternate)
-            require(picker.active && panel == nil,"Option-Space failed to enter picker")
+            require(picker.active,"Option-Space failed to enter picker")
             await systemKey(CGKeyCode(kVK_Space), .maskAlternate)
             require(!picker.active,"Option-Space failed to cancel picker")
-            showRail()
-            require(panel?.isKeyWindow == true && NSApp.isActive,"Search failed to open")
-            for flags: CGEventFlags in [.maskCommand, [.maskCommand, .maskShift]] {
-                await systemKey(CGKeyCode(kVK_Tab), flags)
-                require(panel.isKeyWindow && NSApp.isActive && NSWorkspace.shared.frontmostApplication?.processIdentifier == getpid(), "Command-Tab escaped the overlay")
-            }
-            NSApp.yieldActivation(to: fixture)
-            fixture.activate(options: [])
-            try? await Task.sleep(nanoseconds: 400_000_000)
-            require(panel.isVisible && !panel.isKeyWindow && fixture.isActive, "Focus-loss regression setup failed")
-            await systemKey(CGKeyCode(kVK_Space), .maskAlternate)
-            for _ in 0..<20 where panel != nil || !fixture.isActive { try? await Task.sleep(nanoseconds: 80_000_000) }
-            require(panel == nil && fixture.isActive, "After background shortcut expanded=\(panel?.isVisible == true), fixture active=\(fixture.isActive), front=\(NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "none")")
-            print("Verified system Option-Space opened the picker, both Command-Tab directions stayed inside, and Option-Space dismissed it after focus loss.")
             guard let archive = state.windows.first(where:{ $0.name == "Siderail Test Archive" }) else { fatalError("Missing destination from Window menu") }
             archive.run()
             var archiveFocused = false

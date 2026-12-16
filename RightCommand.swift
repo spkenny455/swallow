@@ -3,7 +3,7 @@ import Carbon
 import IOKit.hidsystem
 
 enum RailKey {
-    case slot(Int), selectLeft(Int), split(Int), alongside, move(Int), confirm, cancel, back, canvas
+    case slot(Int), selectLeft(Int), split(Int), alongside, move(Int), confirm, cancel, back, canvas, guide
 }
 
 /// Consume only the key pairs the rail handles. All other shortcuts pass through.
@@ -17,7 +17,7 @@ final class RailShortcuts {
     private var firstDigit: (number: Int, modifiers: CGEventFlags)?
     private var commandPress: (code: Int, time: UInt64)?
     private var lastLeftTap: UInt64?
-    private var canvasArmed = false
+    private var prefixUntil: UInt64 = 0
     private let onTap: (Int) -> Void
 
     private let route: (RailKey,Bool) -> Bool
@@ -51,15 +51,16 @@ final class RailShortcuts {
     }
 
     func handle(_ type:CGEventType,_ event:CGEvent) -> Bool {
+        // Shift is part of ? on most layouts. Only preserve the prefix through Shift.
+        let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        let armed = prefixUntil != 0 && prefixUntil > DispatchTime.now().uptimeNanoseconds
+        if type != .flagsChanged || (code != kVK_Shift && code != kVK_RightShift) { prefixUntil = 0 }
         let press = commandPress
         commandPress = nil
         let previousTap = lastLeftTap
         lastLeftTap = nil
-        let armed = canvasArmed
-        canvasArmed = false
         if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown { outsideClick() }
         if type == .keyDown || type == .keyUp {
-            let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
             if type == .keyUp { return consumed.remove(code) != nil }
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             if repeated {
@@ -74,7 +75,10 @@ final class RailShortcuts {
             let first = firstDigit
             firstDigit = nil
             let key: RailKey
-            if let digit = Self.digits.firstIndex(of:code) ?? Self.keypad.firstIndex(of:code) {
+            if armed, mods.isEmpty || mods == .maskShift,
+               NSEvent(cgEvent:event)?.characters == "?" || (code == kVK_ANSI_Slash && mods == .maskShift) {
+                guard route(.guide,false) else { return false }
+            } else if let digit = Self.digits.firstIndex(of:code) ?? Self.keypad.firstIndex(of:code) {
                 guard !flags.contains(.maskSecondaryFn) else { return false }
                 guard mods.isEmpty || rightOnly || mods == .maskShift else { return false }
                 if let first, first.modifiers == mods, first.number != digit,
@@ -110,7 +114,6 @@ final class RailShortcuts {
             return false
         }
         guard type == .flagsChanged else { return false }
-        let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         let modifiers = flags.intersection([.maskCommand,.maskAlternate,.maskShift,.maskControl,.maskSecondaryFn])
         if pendingShift, (code == kVK_Shift || code == kVK_RightShift), modifiers.isEmpty {
@@ -130,10 +133,7 @@ final class RailShortcuts {
                    Double(time - previousTap) <= Self.doubleTapInterval * 1_000_000_000,
                    route(.back,true) { return false }
                 lastLeftTap = time
-                canvasArmed = true
-                DispatchQueue.main.asyncAfter(deadline:.now()+Self.doubleTapInterval+0.45) { [weak self] in
-                    if self?.lastLeftTap == time { self?.canvasArmed = false }
-                }
+                prefixUntil = DispatchTime.now().uptimeNanoseconds + UInt64((Self.doubleTapInterval + 0.45)*1_000_000_000)
             }
             onTap(code)
         }
@@ -149,6 +149,6 @@ final class RailShortcuts {
         consumed.removeAll()
         commandPress = nil
         lastLeftTap = nil
-        canvasArmed = false
+        prefixUntil = 0
     }
 }

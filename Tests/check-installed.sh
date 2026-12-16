@@ -79,24 +79,8 @@ if [ "${1:-}" = "--rail-only" ]; then
     grep -q 'sleeping Finder pin opened its folder' "$scratch/results"
     exit
 fi
-search_dir=$(mktemp -d /Users/Shared/SiderailSearchTest.XXXXXX)
-document="$search_dir/SiderailFixture$(uuidgen | tr -d '-').rtf"
-phrase="cerulean $(uuidgen | tr -d '-' | tr '[:upper:]' '[:lower:]')"
-trap 'kill "$fixture_pid" 2>/dev/null || true; rm -f "$document"; rmdir "$search_dir"' EXIT
-printf '{\\rtf1 Before %s after.}' "$phrase" > "$document"
-mdimport -i "$document"
-for _ in $(seq 1 180); do
-    if mdfind -onlyin "$search_dir" "kMDItemTextContent == '$phrase*'cd" | grep -Fqx "$document"; then break; fi
-    sleep 1
-done
-mdfind -onlyin "$search_dir" "kMDItemTextContent == '$phrase*'cd" | grep -Fqx "$document" || { echo "Spotlight has not indexed the fixture." >&2; exit 1; }
-open -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-ui --fixture-document "$document" "$phrase"
+open -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-ui
 cat "$scratch/results"
-grep -q 'focused Siderail Test Alpha' "$scratch/results"
-grep -q 'focused Siderail Test Beta' "$scratch/results"
-grep -q "Return focused the exact Beta window" "$scratch/results"
-grep -q 'Return opened the exact RTF' "$scratch/results"
-grep -q 'dismissed it after focus loss' "$scratch/results"
 grep -q "direct Beta window selection" "$scratch/results"
 grep -q "Verified global right Command-" "$scratch/results"
 grep -q "dragging from the rail header" "$scratch/results"

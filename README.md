@@ -2,7 +2,9 @@
 
 # Aside
 
-Aside is a native macOS menu bar utility. It combines a floating window rail, Spotlight search, a local drawing canvas, live window previews and handoff to existing agent conversations. Its local commands use deterministic parsing. There is no bundled model.
+Aside is a native macOS menu bar utility. It combines a floating window rail, a local drawing canvas, live window previews and handoff to existing agent conversations. There is no bundled model.
+
+Tap and release left ⌘, then press **?** or click the keyboard in the rail to see shortcuts. Keycaps light up when Aside recognizes an action. Shortcuts still run. Press Esc to dismiss the guide. The menu bar holds notification and access controls.
 
 ## Build and check
 
@@ -23,7 +25,7 @@ For a signed local build run `./build.sh`. This writes `build/Aside.app` without
 ## Permissions and data
 
 - Accessibility supports shortcuts, window discovery, focus, tiling, picking elements and Claude handoff. Screen Recording supports selection images and live Tear Off panels. Notifications are optional.
-- Canvas stores notes, ink, view state, file references and embedded image copies in `~/Library/Application Support/Aside/Canvas.plist`. Pins, notification state and preferences use macOS user defaults. File search uses the system Spotlight index.
+- Canvas stores notes, ink, view state, file references and embedded image copies in `~/Library/Application Support/Aside/Canvas.plist`. Pins, notification state and preferences use macOS user defaults.
 - Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Aside. Missing or stale data can affect limits, unread status and destinations. The Codex usage cache keeps file stamps and derived limits in memory.
 - A handoff can include selected text, app and window metadata, images and file contents. Codex uses a local CLI queue and checks its receipt. Claude delivery controls the desktop app and uses the clipboard, then checks the local transcript. Copy-and-open destinations place text on the clipboard for manual delivery. A provider can process submitted content remotely. A queue receipt does not establish that an agent replied.
 

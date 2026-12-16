@@ -157,8 +157,7 @@ extension State {
 
     func tile(_ left:Entry,_ right:Entry,leftAlreadyRaised:Bool = false) {
         if !applySplit(left,right,leftAlreadyRaised:leftAlreadyRaised) {
-            reveal()
-            notice = "These windows couldn’t fit side by side. Both must support resizing outside full screen."
+            reportWindowError("These windows couldn’t fit side by side. Both must support resizing outside full screen.")
         }
     }
 
@@ -173,8 +172,7 @@ extension State {
               targetRow.pinKey.flatMap({ pins[$0]?.companionKey }) == nil,
               sourceRow.pinKey.flatMap({ pins[$0]?.companionKey }) == nil else { return }
         guard applySplit(left,right) else {
-            reveal()
-            notice = "Both windows must support half-screen sizing to save a pair."
+            reportWindowError("Both windows must support half-screen sizing to save a pair.")
             return
         }
         let resolved = resolvedPins()
@@ -235,7 +233,6 @@ extension State {
         pin.companionKey = pins[key]?.companionKey
         livePins[key] = element
         pins[key] = pin
-        notice = "Pinned " + pin.label
     }
 
     func openPin(_ slot: Int) {
@@ -251,13 +248,12 @@ extension State {
                 let current = resolvedPins()
                 if let left = current[slot], let right = current[member] { tile(left,right); return }
             }
-            reveal()
-            notice = "Open both windows to recall this pair."
+            reportWindowError("Open both windows to recall this pair.")
         }
     }
 
     private func openSinglePin(_ slot:Int) {
-        guard let pin = pins[slot] else { notice = "This pin was removed."; return }
+        guard let pin = pins[slot] else { reportWindowError("This pin was removed."); return }
         if let live = resolvedPins()[slot] { open(live); return }
         guard reopeningPins[slot].map({ $0 > Date() }) != true else { return }
         let workspace = NSWorkspace.shared
@@ -265,21 +261,19 @@ extension State {
             Bundle(url:url)?.bundleIdentifier == pin.bundle ? url : nil
         }
         guard let appURL = savedURL ?? workspace.urlForApplication(withBundleIdentifier:pin.bundle) else {
-            reveal(); notice = pin.appName + " is unavailable on this Mac."; return
+            reportWindowError(pin.appName + " is unavailable on this Mac."); return
         }
         let deadline = Date().addingTimeInterval(12)
         reopeningPins[slot] = deadline
         let file = pin.document.flatMap(URL.init(string:)).flatMap { url in
             url.isFileURL && FileManager.default.fileExists(atPath:url.path) ? url : nil
         }
-        hide()
         let completed: @Sendable (NSRunningApplication?,Error?) -> Void = { [weak self] _,error in
             Task { @MainActor in
                 guard let self else { return }
                 if let error {
                     self.reopeningPins.removeValue(forKey:slot)
-                    self.reveal()
-                    self.notice = error.localizedDescription
+                    self.reportWindowError(error.localizedDescription)
                 } else {
                     // Launch Services can finish before the reopened app publishes its windows.
                     self.refresh()

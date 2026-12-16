@@ -50,7 +50,7 @@ private struct CanvasTools:View {
                 }.buttonStyle(.plain).help(["Graphite","Blue","Vermilion","Green"][i])
                     .accessibilityLabel(["Graphite","Blue","Vermilion","Green"][i])
             }
-            CanvasControl(symbol:"eraser",hint:"Erase strokes  E",active:s.erasing) {
+            CanvasControl(symbol:"eraser",hint:"Erase strokes and notes  E",active:s.erasing) {
                 view.setEraser(!s.erasing)
             }
             rule

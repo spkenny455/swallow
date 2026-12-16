@@ -212,7 +212,9 @@ private final class SlotMenuItem: NSMenuItem {
         updateHoldButton()
         if !keepOpen { hover(window.frame.contains(NSEvent.mouseLocation)) }
     }
-    private let search: RailButton
+    private(set) var guide: ShortcutPanel?
+    private var guideFirst: Int?
+    private lazy var shortcuts = RailButton("Keyboard shortcuts") { [weak self] in self?.toggleGuide() }
     private var edge: RailEdge
     private var fraction: Double
     private var display: String?
@@ -238,19 +240,18 @@ private final class SlotMenuItem: NSMenuItem {
     var detailsChanged: () -> Void = {}
     private(set) var detailsVisible = false
 
-    init(state:State,open:@escaping () -> Void,defaults:UserDefaults = .standard) {
+    init(state:State,defaults:UserDefaults = .standard) {
         self.state = state
         self.defaults = defaults
         edge = defaults.string(forKey:"railEdge").flatMap(RailEdge.init) ?? .right
         fraction = defaults.object(forKey:"railFraction") as? Double ?? 0.5
         display = defaults.string(forKey:"railScreen")
-        search = RailButton("Search files, apps and windows",action:open)
         super.init()
-        search.identifier = NSUserInterfaceItemIdentifier("rail-search")
-        search.image = NSImage(systemSymbolName:"magnifyingglass",accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:13,weight:.medium))
-        search.imagePosition = .imageOnly
-        search.contentTintColor = .secondaryLabelColor
-        search.toolTip = "Search windows, apps and files"
+        shortcuts.identifier = NSUserInterfaceItemIdentifier("rail-shortcuts")
+        shortcuts.image = NSImage(systemSymbolName:"keyboard",accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:13,weight:.medium))
+        shortcuts.imagePosition = .imageOnly
+        shortcuts.contentTintColor = .secondaryLabelColor
+        shortcuts.toolTip = "Keyboard shortcuts · Tap left ⌘ then ?"
         handle.image = NSImage(named:"AsideSwift")
         handle.imageScaling = .scaleProportionallyUpOrDown
         handle.identifier = NSUserInterfaceItemIdentifier("aside-swift")
@@ -261,7 +262,7 @@ private final class SlotMenuItem: NSMenuItem {
         window.surface.addSubview(window.backdrop)
         window.surface.addSubview(contents)
         window.surface.addSubview(handle)
-        contents.addSubview(search)
+        contents.addSubview(shortcuts)
         contents.addSubview(holdButton)
         holdButton.identifier = NSUserInterfaceItemIdentifier("rail-keep-open")
         holdButton.imagePosition = .imageOnly
@@ -296,6 +297,7 @@ private final class SlotMenuItem: NSMenuItem {
         }
         window.beganDrag = { [weak self] in
             guard let self else { return }
+            closeGuide()
             hoverWork?.cancel()
             finishTransition()
             dragOrigin = window.frame.origin
@@ -412,7 +414,7 @@ private final class SlotMenuItem: NSMenuItem {
 
     private let idleInterval: TimeInterval = 10
     private func resetIdleTimer() {
-        guard detailsVisible, !keepOpen else {
+        guard detailsVisible, !keepOpen, guide == nil else {
             idleTimer?.invalidate()
             idleTimer = nil
             return
@@ -429,7 +431,7 @@ private final class SlotMenuItem: NSMenuItem {
     private func closeIfIdle() {
         idleTimer = nil
         guard detailsVisible, !keepOpen else { return }
-        guard dragOrigin == nil, !reordering, !choosingSlot, budgetPopover == nil else {
+        guard guide == nil, dragOrigin == nil, !reordering, !choosingSlot, budgetPopover == nil else {
             resetIdleTimer()
             return
         }
@@ -438,6 +440,7 @@ private final class SlotMenuItem: NSMenuItem {
 
     private func hover(_ entering:Bool) {
         if entering { resetIdleTimer() }
+        guard guide == nil else { return }
         hoverWork?.cancel()
         if awaitingPointerEntry {
             guard entering, window.frame.contains(NSEvent.mouseLocation) else { return }
@@ -456,7 +459,38 @@ private final class SlotMenuItem: NSMenuItem {
         DispatchQueue.main.asyncAfter(deadline:.now() + (entering ? 0.10 : 0.22),execute:work)
     }
 
+    func toggleGuide() {
+        if guide != nil { closeGuide(); return }
+        guard window.isVisible, !reordering, !choosingSlot, dragOrigin == nil,
+              let area = window.screen?.visibleFrame else { return }
+        budgetPopover?.performClose(nil)
+        hoverWork?.cancel()
+        setExpanded(true,animated:false)
+        let panel = ShortcutPanel(availableHeight:area.height-16) { [weak self] in self?.closeGuide() }
+        guide = panel
+        resetIdleTimer()
+        panel.setFrameOrigin(ShortcutPanel.origin(rail:expandedFrame,edge:edge,size:panel.frame.size,
+                                                 area:area.insetBy(dx:6,dy:6)))
+        shortcuts.mark(true)
+        panel.orderFrontRegardless()
+    }
+
+    func closeGuide() {
+        guard let guide else { return }
+        guide.orderOut(nil)
+        self.guide = nil
+        resetIdleTimer()
+        guideFirst = nil
+        shortcuts.mark(false)
+        if detailsVisible {
+            keyboardOpened = false
+            awaitingPointerEntry = false
+            hover(window.frame.contains(NSEvent.mouseLocation))
+        }
+    }
+
     func toggleFromKeyboard() {
+        if guide != nil { openFromKeyboard(); return }
         guard detailsVisible || keyboardOpened else { openFromKeyboard(); return }
         guard window.isVisible, !reordering, dragOrigin == nil, !choosingSlot else { return }
         budgetPopover?.performClose(nil)
@@ -483,6 +517,10 @@ private final class SlotMenuItem: NSMenuItem {
     }
 
     func releaseKeyboardOnOutsideClick() {
+        if let guide {
+            if guide.frame.contains(NSEvent.mouseLocation) { return }
+            if !window.isVisible || !window.frame.contains(NSEvent.mouseLocation) { closeGuide() }
+        }
         guard keyboardOpened, !window.frame.contains(NSEvent.mouseLocation) else { return }
         keyboardOpened = false
         awaitingPointerEntry = false
@@ -497,14 +535,16 @@ private final class SlotMenuItem: NSMenuItem {
         resetIdleTimer()
         let destination: Entry
         switch key {
-        case .canvas: return false // Handled by the coordinator even when the rail is locked.
+        case .canvas, .guide: return false // Handled by the coordinator even when the rail is locked.
         case .back:
+            guide?.lights.flash(.back)
             finishKeyboardSelection()
             DispatchQueue.main.async { [state] in state.goBack() }
             return true
         case .alongside:
             guard keyboardOpened, let chosen = firstChordWindow, !firstWasSingle else { return false }
             firstChordWindow = nil
+            if let guideFirst { guide?.lights.flash(.alongside,numbers:[guideFirst]) }
             finishKeyboardSelection()
             DispatchQueue.main.async { [state] in
                 guard let current = state.recordFocus(), current.id != chosen.id,
@@ -516,6 +556,8 @@ private final class SlotMenuItem: NSMenuItem {
             guard keyboardOpened, let row = ordered.first(where:{ $0.slot == digit }),
                   let first = state.windows.first(where:{ $0.id == row.entry.id }) else { return false }
             firstChordWindow = first
+            guideFirst = digit
+            guide?.lights.flash(.alongside,numbers:[digit])
             firstWasSingle = false
             mark(row.entry.id)
             if let button = button(for:row.entry.id) { button.scrollToVisible(button.bounds) }
@@ -523,24 +565,25 @@ private final class SlotMenuItem: NSMenuItem {
         case .split(let digit):
             guard global || keyboardOpened, let first = firstChordWindow, let row = ordered.first(where:{ $0.slot == digit }),
                   let second = state.windows.first(where:{ $0.id == row.entry.id }), first.id != second.id else { return false }
+            if let guideFirst { guide?.lights.flash(global ? .directSplit : .split,numbers:[guideFirst,digit]) }
             let raised = firstWasSingle
             finishKeyboardSelection()
             DispatchQueue.main.async { [weak self] in self?.state.tile(first,second,leftAlreadyRaised:raised) }
             return true
         case .slot(let digit):
             guard let row = ordered.first(where:{ $0.slot == digit }) else { return false }
+            guideFirst = digit
+            guide?.lights.flash(global ? .direct : .slot,numbers:[digit])
             firstWasSingle = row.entry.pairLabels == nil
             firstChordWindow = global ? state.windows.first(where:{ $0.id == row.entry.id }) : nil
             destination = row.entry
         case .move(let delta):
-            guard !ordered.isEmpty else { return false }
-            let index = ordered.firstIndex(where:{ $0.entry.id == selectedID }) ?? 0
-            let id = ordered[min(ordered.count-1,max(0,index+delta))].entry.id
-            mark(id)
-            if let row = button(for:id) { row.scrollToVisible(row.bounds) }
+            guard moveSelection(delta) else { return false }
+            guide?.lights.flash(delta < 0 ? .up : .down)
             return true
         case .confirm:
             guard let row = ordered.first(where:{ $0.entry.id == selectedID }) else { return false }
+            guide?.lights.flash(.confirm)
             destination = row.entry
         case .cancel:
             toggleFromKeyboard()
@@ -548,6 +591,15 @@ private final class SlotMenuItem: NSMenuItem {
         }
         finishKeyboardSelection()
         DispatchQueue.main.async { [state] in state.open(destination) }
+        return true
+    }
+
+    func moveSelection(_ delta:Int) -> Bool {
+        guard !ordered.isEmpty else { return false }
+        let index = ordered.firstIndex(where:{ $0.entry.id == selectedID }) ?? 0
+        let id = ordered[(index + delta + ordered.count) % ordered.count].entry.id
+        mark(id)
+        if let row = button(for:id) { row.scrollToVisible(row.bounds) }
         return true
     }
 
@@ -690,6 +742,10 @@ private final class SlotMenuItem: NSMenuItem {
         let expandedSize = NSSize(width:cardWidth,height:cardHeight)
         restingFrame = NSRect(origin:origin(restingSize),size:restingSize)
         expandedFrame = NSRect(origin:origin(expandedSize),size:expandedSize)
+        if let guide, window.isVisible {
+            let point = ShortcutPanel.origin(rail:expandedFrame,edge:edge,size:guide.frame.size,area:bounds)
+            if guide.frame.origin != point { guide.setFrameOrigin(point) }
+        }
         if transition == nil {
             pose = RailMotion.Pose(destination)
         } else if motion?.target != destination {
@@ -700,7 +756,7 @@ private final class SlotMenuItem: NSMenuItem {
         layoutSurface()
         guard detailsVisible else { return }
         holdButton.frame = NSRect(x:cardWidth-65,y:3,width:28,height:26)
-        search.frame = NSRect(x:cardWidth-36,y:3,width:28,height:26)
+        shortcuts.frame = NSRect(x:cardWidth-36,y:3,width:28,height:26)
         scroll.frame = NSRect(x:margin,y:32,width:cardWidth-2*margin,height:listHeight)
         footer.frame = NSRect(x:0,y:32+listHeight,width:cardWidth,height:footerHeight)
         let docHeight = CGFloat(ordered.count) * pitch
@@ -831,7 +887,7 @@ private final class SlotMenuItem: NSMenuItem {
                     button.toolTip = item.name + "\n" + subtitle
                     button.frame = NSRect(x:0,y:CGFloat(i)*requestHeight,width:list.bounds.width,height:requestHeight)
                     let icon = NSImageView(frame:NSRect(x:5,y:11,width:16,height:16))
-                    icon.image = state.agents.first(where:{ $0.id == item.agent.bundle })?.icon
+                    icon.image = state.applicationIcon(item.agent.bundle)
                         ?? NSImage(systemSymbolName:"bubble.left",accessibilityDescription:nil)
                     button.addSubview(icon)
                     let title = labelAt(item.name,x:29,width:button.frame.width-42,size:12)
@@ -862,6 +918,7 @@ private final class SlotMenuItem: NSMenuItem {
             }
             if !state.tripNotice.isEmpty {
                 let message = labelAt(state.tripNotice,x:12,width:cardWidth-24,size:10,secondary:true)
+                message.toolTip = state.tripNotice
                 message.frame.origin.y = y
                 footer.addSubview(message)
             }
@@ -905,6 +962,7 @@ private final class SlotMenuItem: NSMenuItem {
     }
 
     private func showBudget(_ provider:BudgetProvider,at anchor:NSView) {
+        closeGuide()
         budgetPopover?.performClose(nil)
         let details = RailBudgetDetails(state:state,provider:provider)
             .padding(16).frame(width:280)

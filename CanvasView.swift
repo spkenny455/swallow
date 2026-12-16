@@ -9,6 +9,7 @@ import UniformTypeIdentifiers
     static let paper = NSColor(srgbRed:0.994,green:0.988,blue:0.967,alpha:1)
     let session:CanvasSession
     var close: () -> Void = {}
+    var onShortcut: (GuideAction) -> Void = { _ in }
     var handoff: (SelectionAttachment) -> Void = { _ in }
     private var editor:NSTextView?
     private var typingHistory = UndoManager()
@@ -25,6 +26,7 @@ import UniformTypeIdentifiers
     private let images = NSCache<NSUUID,NSImage>()
     private enum Drag { case draw, erase, pan, move, select }
     private var erased = Set<UUID>()
+    private var noteTargets = [UUID:[CGRect]]()
     private static let eraserCursor:NSCursor = {
         let image = NSImage(size:NSSize(width:20,height:20),flipped:false) { _ in
             let circle = NSBezierPath(ovalIn:NSRect(x:2,y:2,width:16,height:16))
@@ -209,24 +211,58 @@ import UniformTypeIdentifiers
         window?.makeFirstResponder(self)
         window?.invalidateCursorRects(for:self)
     }
+    // Match the note's wrapping, skipping blank lines and spaces between words.
+    // Only lay out notes near the cursor, at most once per drag.
+    private func textTargets(_ item:CanvasItem) -> [CGRect] {
+        if let cached = noteTargets[item.id] { return cached }
+        let storage = NSTextStorage(string:item.text,attributes:attrs(item.color))
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size:CGSize(width:420,height:CGFloat.greatestFiniteMagnitude))
+        container.lineFragmentPadding = 0
+        layout.addTextContainer(container)
+        storage.addLayoutManager(layout)
+        layout.ensureLayout(for:container)
+        var targets = [CGRect]()
+        for part in item.text.split(whereSeparator: \.isWhitespace) {
+            let range = NSRange(part.startIndex..<part.endIndex,in:item.text)
+            let glyphs = layout.glyphRange(forCharacterRange:range,actualCharacterRange:nil)
+            layout.enumerateEnclosingRects(forGlyphRange:glyphs,withinSelectedGlyphRange:NSRange(location:NSNotFound,length:0),in:container) { rect,_ in
+                targets.append(rect.insetBy(dx:0,dy:3).offsetBy(dx:item.frame.minX,dy:item.frame.minY))
+            }
+        }
+        noteTargets[item.id] = targets
+        return targets
+    }
+
     // Sweep the full distance between events against the same curves used for painting.
     // Preview until mouse-up so a two-button pan can cancel without changing history.
     private func erase(to p:CGPoint) {
-        let radius = 8/session.sheet.scale + 1.5
-        let sweep:CGPath
-        if last == p {
-            sweep = CGPath(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:2*radius,height:2*radius),transform:nil)
-        } else {
+        let radius = 8/session.sheet.scale
+        func sweep(_ radius:CGFloat) -> CGPath {
+            if last == p {
+                return CGPath(ellipseIn:CGRect(x:p.x-radius,y:p.y-radius,width:2*radius,height:2*radius),transform:nil)
+            }
             let segment = CGMutablePath()
             segment.move(to:last)
             segment.addLine(to:p)
-            sweep = segment.copy(strokingWithWidth:2*radius,lineCap:.round,lineJoin:.round,miterLimit:1)
+            return segment.copy(strokingWithWidth:2*radius,lineCap:.round,lineJoin:.round,miterLimit:1)
         }
-        let bounds = sweep.boundingBoxOfPath
-        for item in session.sheet.items where item.kind == .ink && !erased.contains(item.id) && item.frame.intersects(bounds) {
+        let inkSweep = sweep(radius + 1.5) // Include half the stroke width.
+        let bounds = inkSweep.boundingBoxOfPath
+        var textSweep:CGPath?
+        for item in session.sheet.items where !erased.contains(item.id) && item.frame.intersects(bounds) {
+            if item.kind == .note {
+                let path = textSweep ?? sweep(radius)
+                textSweep = path
+                if textTargets(item).contains(where:{ path.intersects(CGPath(rect:$0,transform:nil)) }) {
+                    erased.insert(item.id)
+                }
+                continue
+            }
+            guard item.kind == .ink else { continue }
             var translation = CGAffineTransform(translationX:item.frame.minX,y:item.frame.minY)
             guard let curve = strokePath(item.points)?.cgPath.copy(using:&translation) else { continue }
-            if !curve.lineIntersection(sweep).isEmpty { erased.insert(item.id) }
+            if !curve.lineIntersection(inkSweep).isEmpty { erased.insert(item.id) }
         }
         last = p
         needsDisplay = true
@@ -321,6 +357,7 @@ import UniformTypeIdentifiers
 
     private func endDrag() {
         erased.removeAll()
+        noteTargets.removeAll()
         start = nil; mode = nil; box = nil; ink = []; dragged = false
         needsDisplay = true
     }
@@ -331,6 +368,7 @@ import UniformTypeIdentifiers
     }
     private func beginPan(_ event:NSEvent) {
         erased.removeAll()
+        noteTargets.removeAll()
         ink = []
         box = nil
         mode = .pan
@@ -505,7 +543,7 @@ import UniformTypeIdentifiers
     override func keyDown(with event:NSEvent) {
         if editor == nil, event.charactersIgnoringModifiers?.lowercased() == "e",
            event.modifierFlags.intersection([.command,.control,.option,.shift,.function]).isEmpty {
-            if !event.isARepeat && mode == nil { setEraser(!session.erasing) }
+            if !event.isARepeat && mode == nil { onShortcut(.erase); setEraser(!session.erasing) }
             return
         }
         if event.keyCode == 49 {
@@ -530,7 +568,7 @@ import UniformTypeIdentifiers
         guard event.modifierFlags.contains(.command) else { return false }
         let shift = event.modifierFlags.contains(.shift)
         let key = event.charactersIgnoringModifiers?.lowercased()
-        if key == "z" { history(redo:shift); return true }
+        if key == "z" { onShortcut(shift ? .redo : .undo); history(redo:shift); return true }
         if let editor {
             switch key {
             case "a": editor.selectAll(nil)
@@ -554,10 +592,10 @@ import UniformTypeIdentifiers
         case "+","=": session.zoom(1.25,around:center)
         case "-": session.zoom(0.8,around:center)
         case "0": session.zoom(1/session.sheet.scale,around:center)
-        case "n": session.addSheet()
+        case "n": onShortcut(.sheet); session.addSheet()
         case "[","{": changePage(-1)
         case "]","}": changePage(1)
-        case "\r": if let data = attachment() { handoff(data) }
+        case "\r": if let data = attachment() { onShortcut(.send); handoff(data) }
         default: return false
         }
         return true

@@ -1,36 +1,5 @@
 import SwiftUI
 
-struct UsageRow: View {
-    let name: String
-    let icon: NSImage?
-    let windows: [UsageWindow]
-    @State private var details = false
-    var body: some View {
-        TimelineView(.periodic(from:.now,by:60)) { timeline in
-            let now = timeline.date
-            let sample = UsageWindow.overview(windows,now:now)
-            Button { details.toggle() } label: {
-                VStack(alignment:.leading,spacing:5) {
-                    HStack(spacing:7) {
-                        if let icon { Image(nsImage:icon).resizable().frame(width:22,height:22) }
-                        Text(name).font(.body.weight(.medium)); Spacer()
-                        if let sample { Text("\(sample.remaining)%").monospacedDigit().font(.body.weight(.semibold)) }
-                    }
-                    if let sample {
-                        ProgressView(value:Double(sample.remaining),total:100).controlSize(.small)
-                        Text((sample.isLastKnown(at:now) ? "Last known · " : "") + sample.period.capitalized + " · " + sample.resetCaption(now:now))
-                            .font(.caption).foregroundStyle(.secondary)
-                    } else { Text("No account usage report").font(.caption).foregroundStyle(.secondary) }
-                }.contentShape(Rectangle())
-            }
-            .help(sample.map { "Reset: " + $0.exactReset } ?? "No reset time available")
-            .popover(isPresented:$details) {
-                BudgetDetails(name:name,windows:windows).padding(16)
-            }
-        }
-    }
-}
-
 struct BudgetDetails: View {
     let name: String
     let windows: [UsageWindow]

@@ -104,14 +104,19 @@ import Carbon
         precondition(s.erasing && s.sheet.items.map(\.id) == originals)
         print("Verified E types in a note, toggles after Esc or clicking away, and ignores repeat.")
         line([pt(70,-40),pt(70,80),pt(250,80),pt(250,160)])
-        precondition(s.sheet.items.map(\.id) == originals.enumerated().filter { ![1,4].contains($0.offset) }.map(\.element))
+        precondition(s.sheet.items.map(\.id) == originals.enumerated().filter { ![0,1,4].contains($0.offset) }.map(\.element))
         shortcutZ()
         precondition(s.sheet.items.map(\.id) == originals && v.canStep(redo:true))
         drag(pt(190,145),pt(210,160))
         precondition(v.canStep(redo:true),"Missing the ink must preserve redo")
         try await shot("eraser")
         shortcutZ(redo:true)
-        precondition(s.sheet.items.count == originals.count-2)
+        precondition(s.sheet.items.count == originals.count-3)
+        v.history()
+        let noteClick = pt(10,9)
+        v.mouseDown(with:event(.leftMouseDown,noteClick))
+        v.mouseUp(with:event(.leftMouseUp,noteClick))
+        precondition(s.sheet.items.map(\.id) == Array(originals.dropFirst()))
         v.history()
         let click = pt(54,31)
         v.mouseDown(with:event(.leftMouseDown,click))
@@ -138,7 +143,7 @@ import Carbon
         v.finishEditing()
         shortcutZ()
         precondition(s.sheet.items.first?.text == "Launch notes")
-        print("Verified eraser sweep, single click, protected notes, pan cancellation, Esc, one-step undo, redo, new history branch and live typing.")
+        print("Verified eraser sweep, single click, whole notes, pan cancellation, Esc, one-step undo, redo, new history branch and live typing.")
 
         drag(pt(-27,-22),pt(352,157),.shift)
         precondition(s.selection.count == 5,"Marquee selection: \(s.selection.count)")
@@ -205,9 +210,9 @@ import Carbon
         precondition(s.sheet.items.count == n+1 && s.sheet.items.last?.kind == .ink)
         s.undo()
         v.setEraser(true)
-        let untouched = s.sheet.items.filter { $0.kind != .ink }.map(\.id)
+        let untouched = s.sheet.items.filter { $0.kind != .ink && $0.kind != .note }.map(\.id)
         drag(pt(-320,90),pt(320,90))
-        precondition(s.sheet.items.filter { $0.kind != .ink }.map(\.id) == untouched)
+        precondition(s.sheet.items.filter { $0.kind != .ink && $0.kind != .note }.map(\.id) == untouched)
         if s.sheet.items.count != n { v.history() }
         v.setEraser(false)
         let anchor = v.world(v.center)
@@ -256,7 +261,12 @@ import Carbon
         print("Verified native typing, drawing, marquee, group drag, undo/redo, deletion, paper toggle, file, link, text, embedded PNG, zoom, pan, two sheets, autosave and reopen.")
         print("Verified selected image + notes payload with unselected note inside bounds. No agent contacted.")
         var hits = 0
-        let shortcut = RailShortcuts(onTap:{ _ in },route:{ key,_ in if case .canvas = key { hits += 1; return true }; return false },outsideClick:{})
+        var guides = 0
+        let shortcut = RailShortcuts(onTap:{ _ in },route:{ key,_ in
+            if case .canvas = key { hits += 1; return true }
+            if case .guide = key { guides += 1; return true }
+            return false
+        },outsideClick:{})
         func key(_ type:CGEventType,_ code:Int,_ flags:CGEventFlags = []) -> Bool {
             let e = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:type != .keyUp)!
             e.type = type; e.flags = flags
@@ -274,6 +284,14 @@ import Carbon
             precondition(key(.keyUp,kVK_ANSI_C))
         }
         precondition(hits == 2)
+        precondition(!key(.keyDown,kVK_ANSI_Slash,.maskShift))
+        _ = key(.flagsChanged,kVK_Command,.maskCommand)
+        _ = key(.flagsChanged,kVK_Command)
+        _ = key(.flagsChanged,kVK_Shift,.maskShift)
+        precondition(key(.keyDown,kVK_ANSI_Slash,.maskShift))
+        precondition(key(.keyUp,kVK_ANSI_Slash,.maskShift))
+        _ = key(.flagsChanged,kVK_Shift)
+        precondition(guides == 1 && !key(.keyDown,kVK_ANSI_Slash,.maskShift))
         print("Verified left Command then C twice. Plain C and held Command-C passed through.")
     }
 }
