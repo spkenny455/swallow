@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.1/Swallow-0.1.1.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.2/Swallow-0.1.2.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -48,13 +48,19 @@ Open the window list to spot replies and requests for input. Jump to the convers
 
 ## Install and run
 
-[**Download Swallow 0.1.1 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.1/Swallow-0.1.1.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.1)
+[**Download Swallow 0.1.2 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.2/Swallow-0.1.2.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.2)
 
-1. Open the downloaded **Swallow-0.1.1.dmg**.
+1. Open the downloaded **Swallow-0.1.2.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
 Swallow is signed with Developer ID and notarized by Apple. It runs in the menu bar.
+
+On first launch, allow **Accessibility** for shortcuts and window switching and **Screen Recording** for live Tear Off previews. You can continue without either permission and grant it later from the Swallow menu. If macOS asks you to quit and reopen, launch Swallow from Applications again.
+
+### Updates
+
+If you use 0.1 or 0.1.1, quit Swallow and replace it in Applications with this download. Starting with 0.1.2, choose **Check for Updates…** from the Swallow menu or turn on **Automatically Check for Updates**. Checks use GitHub Releases. Automatic checks start off, and Swallow asks before installing an update.
 
 ### Try your first switch
 
@@ -149,7 +155,7 @@ Start with [main.swift](Sources/App/main.swift) for app startup and global short
 | [Resources](Resources) · [Scripts](Scripts) | App metadata, artwork, dependency checks and Git hook |
 | [Tests](Tests) · [website](website) | Test suites and the Swallow website |
 
-The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Swallow is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
+Official downloads include [Sparkle](https://sparkle-project.org/) for signed updates. Local development builds omit the release updater so they keep your own changes. The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Swallow is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
 
 ## Local checks before committing
 
