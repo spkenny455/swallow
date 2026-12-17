@@ -4,7 +4,8 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="#install-and-run"><strong>Install on Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1-universal.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
   <a href="https://swallow.fyi">swallow.fyi ↗</a>
@@ -47,7 +48,24 @@ Press <kbd>⌥</kbd> + <kbd>Space</kbd> and Shift-click an error. Choose a conve
 
 ## Install and run
 
-**Swallow is currently distributed as source code.** You'll build the app once on your Mac. After that, open it from your Applications folder like any other app.
+[**Download Swallow 0.1 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1-universal.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1)
+
+1. Open the downloaded **Swallow-0.1-universal.dmg**.
+2. Drag **Swallow** onto the **Applications** folder in the installer.
+3. Eject the disk image, then open **Swallow** from Applications.
+
+Swallow is signed with Developer ID and notarized by Apple. It runs in the menu bar.
+
+### Try your first switch
+
+1. Click the **swallow in the menu bar** and choose **Accessibility…**. Allow Swallow in System Settings so it can focus and move windows.
+2. Tap and release **left Command**. Click the pin beside a window you use often and note its number.
+3. Switch to another window. Tap and release **left Command**, then press the number. You're back.
+
+For live previews and image capture, choose **Screen Recording…** from the same menu. Notifications are optional.
+
+<details>
+<summary><strong>Build from source instead</strong></summary>
 
 ### 1. Set up Xcode
 
@@ -71,16 +89,7 @@ ditto build/Swallow.app "$HOME/Applications/Swallow.app" &&
 open "$HOME/Applications/Swallow.app"
 ```
 
-### 3. Try your first switch
-
-1. Click the **swallow in the menu bar** and choose **Accessibility…**. Allow Swallow in System Settings so it can focus and move windows.
-2. Tap and release **left Command**. Click the pin beside a window you use often and note its number.
-3. Switch to another window. Tap and release **left Command**, then press the number. You're back.
-
-For live previews and image capture, choose **Screen Recording…** from the same menu. Notifications are optional.
-
-<details>
-<summary><strong>Setup help, compatibility and signing</strong></summary>
+### Setup help, compatibility and signing
 
 - **No signing identity?** Run `security find-identity -v -p codesigning`. If no Apple Development identity appears, revisit step 1. The build uses the first matching identity. Set `SIDERAIL_SIGN_IDENTITY` to a certificate fingerprint to choose another.
 - **Can't find the app?** In Finder, press ⇧⌘G and enter `~/Applications`. Open **Swallow.app**. Look for its menu bar icon.
