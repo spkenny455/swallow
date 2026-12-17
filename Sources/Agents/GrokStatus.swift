@@ -3,7 +3,6 @@ import Foundation
 struct GrokStatus {
     var usage: [UsageWindow] = []
     var chats: [AttentionItem] = []
-    var destinations: [AttentionItem] = []
 
     // Grok stores small JSON slices under base32-encoded names. Read just
     // the active account's roster and usage cache; conversation blobs are unnecessary.
@@ -36,19 +35,18 @@ struct GrokStatus {
         if usageOnly { return result }
         if let roster = value(prefix + ".roster.last-roster") as? [String:Any], let rows = roster["rows"] as? [[String:Any]] {
             result.chats = chats(from:rows)
-            result.destinations = chats(from:rows, includeRead:true)
         }
         return result
     }
 
-    static func chats(from rows:[[String:Any]], includeRead:Bool = false) -> [AttentionItem] {
+    static func chats(from rows:[[String:Any]]) -> [AttentionItem] {
         rows.compactMap { row in
             guard row["isHiddenFromSidebar"] as? Bool != true, row["isRemovedFromSidebar"] as? Bool != true,
                   let id = row["id"] as? String, let updated = row["lastActivityAt"] as? Double else { return nil }
             let waiting = row["awaitingUserResponse"] as? [String:Any]
             let unread = row["hasUnread"] as? Bool == true || (row["unreadCount"] as? Int ?? 0) > 0
                 || (row["unreadThreadCount"] as? Int ?? 0) > 0
-            guard includeRead || waiting != nil || unread else { return nil }
+            guard waiting != nil || unread else { return nil }
             let name = (row["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? row["name"] as? String ?? "Grok conversation"
             return AttentionItem(id:"grok-"+id,name:name,status:waiting == nil ? "Unread reply" : "Needs input",
                                  activity:(waiting?["since"] as? Double ?? updated)/1000,request:waiting?["reasonCopy"] as? String,

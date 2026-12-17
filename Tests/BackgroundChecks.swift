@@ -9,7 +9,7 @@ import CoreGraphics
         try fm.createDirectory(at:home,withIntermediateDirectories:true,attributes:[.posixPermissions:0o700])
         defer { try? fm.removeItem(at:home) }
         railMotion()
-        try receiptsAndCrops()
+        try imageCrops()
         try budgets(home)
         try reports(home)
         try await canvas(home)
@@ -48,26 +48,7 @@ import CoreGraphics
         print("Verified rail geometry and reversals at 60 and 120 Hz.")
     }
 
-    private static func receiptsAndCrops() throws {
-        let prompt = "Résumé 📝"
-        let message = try JSONSerialization.data(withJSONObject:[
-            "type":"user","message":["content":[["type":"text","text":prompt],["type":"image"]]]
-        ] as [String:Any])
-        for offset in 0..<message.count {
-            var receipt = ClaudeReceipt()
-            precondition(!receipt.accept(Data("invalid\n".utf8)+message.prefix(offset),text:prompt,imageCount:1))
-            precondition(receipt.accept(message.dropFirst(offset),text:prompt,imageCount:1))
-        }
-        precondition(!ClaudeReceipt.accepted(message,text:prompt,imageCount:0))
-        precondition(!ClaudeReceipt.accepted(message,text:prompt+"!",imageCount:1))
-        let extraText = Data(#"{"type":"user","message":{"content":[{"type":"text","text":"exact"},{"type":"text","text":"extra"}]}}"#.utf8)
-        let extraImage = Data(#"{"type":"user","message":{"content":[{"type":"text","text":"exact"},{"type":"image"},{"type":"image"}]}}"#.utf8)
-        precondition(!ClaudeReceipt.accepted(extraText,text:"exact",imageCount:0))
-        precondition(!ClaudeReceipt.accepted(extraImage,text:"exact",imageCount:1))
-        var receipt = ClaudeReceipt()
-        let other = Data("{\"type\":\"assistant\",\"message\":{\"content\":\"ok\"}}\n".utf8)
-        precondition(!receipt.accept(other,text:"ok",imageCount:0))
-        precondition(receipt.accept(other + message + Data("\n{".utf8),text:prompt,imageCount:1))
+    private static func imageCrops() throws {
         let context = CGContext(data:nil,width:80,height:60,bitsPerComponent:8,bytesPerRow:0,
                                 space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue)!
         let image = context.makeImage()!
@@ -78,7 +59,7 @@ import CoreGraphics
         precondition(ImageCrop.crop(image,selection:frame,window:.zero) == nil)
         let normalized = ImageCrop.crop(image,selection:CGRect(x:0.25,y:0,width:0.5,height:1),window:CGRect(x:0,y:0,width:1,height:1))
         precondition(normalized?.width == 40 && normalized?.height == 60)
-        print("PASS fragmented receipts, text and image matching, clipped retina and normalized crops")
+        print("PASS clipped retina and normalized crops")
     }
 
     private static func budgets(_ home:URL) throws {
@@ -220,12 +201,11 @@ import CoreGraphics
         }
         try update(["interruptedAwaitingPerson":true,"interruptedAtPermissionsCard":true])
         precondition(ClaudeStatus.read(home:home).chats.first?.request == "Review permissions")
-        precondition(ClaudeStatus.read(home:home,forRouting:true).destinations.first?.id == id)
         try update(["lastTurnEdgeAt":100,"lastFocusedAt":20,"completedTurns":1,"lastAssistantUuid":"example"])
         precondition(ClaudeStatus.read(home:home).chats.first?.status == "Replied since last focus")
         try update(["isArchived":true])
-        precondition(ClaudeStatus.read(home:home,forRouting:true).destinations.isEmpty)
-        print("PASS log tail, cache invalidation, expiration, malformed data, routing and attention changes")
+        precondition(ClaudeStatus.read(home:home).chats.isEmpty)
+        print("PASS log tail, cache invalidation, expiration, malformed data, archiving and attention changes")
     }
 
     @MainActor private static func canvas(_ home:URL) async throws {

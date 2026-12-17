@@ -14,7 +14,7 @@ gallery = {
     'canvas': '686462520081ec582a85b319d07509f97179688a02467b6c9af0a685782e35a8',
     'handle': 'c072da98cb99504bef1cd812fcb5c1dba8c66de6dafc74483fba6d9b723afc1c',
     'usage': '4b0e74191661b20bad23d55a93522a2a7d9d74d554c5cdb4f39c469d3465c440',
-    'shortcuts': '47f32ceaaa83866e32411e5615b11656eaa456f900dbe4442b93a4019274dbe9',
+    'shortcuts': '2ca0f1c03b21a26250e3548967a2b3e005bfb3cdbc5acace7266b191b8b5cbef',
 }
 html = (src / 'index.html').read_text()
 if set(re.findall(r'src="assets/([^"]+)\.png"', html)) != set(gallery):

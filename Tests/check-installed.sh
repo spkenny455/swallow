@@ -43,7 +43,7 @@ if [ "${1:-}" = "--tear-test" ]; then
     exit
 fi
 if [ "${1:-}" = "--picker" ]; then
-    open -g -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-picker --render-chat "$scratch/chat.png"
+    open -g -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-picker
     cat "$scratch/results" "$scratch/errors"
     grep -q 'Verified installed picker shortcut' "$scratch/results"
     exit

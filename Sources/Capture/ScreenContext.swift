@@ -18,109 +18,6 @@ struct PickTarget {
     let protected: Bool
 }
 
-struct ScreenContext {
-    let target: PickTarget
-    let fields: [(String,String)]
-    var image: CGImage?
-    var imageStatus = ""
-    var includeDetails = false
-}
-
-/// A snapshot contains only captured values. Inspecting an earlier message never queries its source app.
-struct SelectionAttachment {
-    let app: String
-    let bundle: String?
-    let windowTitle: String
-    let windowID: CGWindowID
-    let bounds: CGRect
-    let role: String
-    let fields: [(String,String)]
-    let image: CGImage?
-    let imageStatus: String
-    let protected: Bool
-    var includeDetails = false
-
-    var selectionText: String? {
-        fields.first { $0.0 == "Selected text" || $0.0 == "Clicked text" }?.1
-    }
-    // A selected text range may occupy only one line of a much larger element.
-    // The full element screenshot and whole-window fallbacks need explicit consent.
-    var imageNeedsConsent: Bool {
-        fileName == nil && image != nil && (role == "Window" || fields.contains { $0.0 == "Selected text" })
-    }
-    var outgoingImage: CGImage? {
-        protected || (imageNeedsConsent && !includeDetails) ? nil : image
-    }
-    var hasExtraDetails: Bool {
-        imageNeedsConsent || !windowTitle.isEmpty || fields.contains { $0.0 != "Selected text" && $0.0 != "Clicked text" }
-    }
-
-    var fileName: String?
-    var fileText: String?
-
-    init(canvas:CGImage,notes:String) {
-        app = "Swallow Canvas"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
-        role = notes.isEmpty ? "Canvas image" : "Canvas image and notes"
-        image = canvas; fields = []; imageStatus = ""
-        protected = false
-        fileName = "Canvas selection.png"
-        fileText = notes.isEmpty ? nil : notes
-    }
-
-    init(file url:URL) throws {
-        let contentType = UTType(filenameExtension:url.pathExtension)
-        fileName = url.lastPathComponent
-        app = "File"; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
-        fields = []; imageStatus = ""; protected = false
-        if contentType?.conforms(to:.image) == true {
-            role = "Image"
-            image = try AttachmentLimits.decodeImage(PrivateInput.read(url,limit:AttachmentLimits.imageBytes))
-        } else {
-            let data = try PrivateInput.read(url,limit:AttachmentLimits.textBytes)
-            guard let content = String(data:data,encoding:.utf8), !content.contains("\0") else {
-                throw NSError(domain:"Swallow.Attachments",code:1,userInfo:[NSLocalizedDescriptionKey:"Choose a UTF-8 text file or an image."])
-            }
-            role = "Text contents"; image = nil; fileText = content
-        }
-    }
-
-    init(_ context:ScreenContext) {
-        let target = context.target
-        protected = target.protected
-        guard !protected else {
-            app = ""; bundle = nil; windowTitle = ""; windowID = 0; bounds = .zero
-            role = "Protected selection"; fields = []; image = nil; imageStatus = ""
-            return
-        }
-        app = target.app
-        bundle = target.bundle
-        windowTitle = target.windowTitle
-        windowID = target.windowID
-        bounds = target.frame
-        role = target.role
-        fields = context.fields
-        image = context.image
-        imageStatus = context.imageStatus
-        includeDetails = context.includeDetails
-    }
-
-    var title: String {
-        if let fileName { return fileName }
-        for key in ["Selected text","Clicked text","Label","Description","Value","Page","Document"] {
-            if let value = fields.first(where:{ $0.0 == key })?.1 {
-                return String(value.prefix(120)).split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
-            }
-        }
-        return windowTitle.isEmpty ? role.capitalized : windowTitle
-    }
-}
-
-struct SelectionMessage: Identifiable {
-    let id = UUID()
-    let text: String
-    let attachments: [SelectionAttachment]
-}
-
 enum ScreenInspector {
     private static func attribute(_ name:String,_ node:AXUIElement) -> CFTypeRef? {
         var result: CFTypeRef?
@@ -218,70 +115,6 @@ enum ScreenInspector {
         return CGRect(x:pane.midX-width/2,y:pane.minY,width:width,height:pane.height)
     }
 
-    static func context(for target:PickTarget) -> ScreenContext {
-        var fields: [(String,String)] = []
-        func add(_ label:String,_ text:String?) {
-            if let text, !text.isEmpty, !fields.contains(where:{ $0.1 == text }) { fields.append((label,text)) }
-        }
-        guard !target.protected else { return ScreenContext(target:target,fields:[],imageStatus:"Protected field") }
-        if let node = target.element {
-            add("Selected text",string(kAXSelectedTextAttribute,node))
-            if fields.isEmpty {
-                let role = string(kAXRoleAttribute,node)
-                if role == kAXStaticTextRole { add("Clicked text",string(kAXValueAttribute,node) ?? string(kAXTitleAttribute,node)) }
-                else if role == kAXButtonRole || role == kAXCheckBoxRole || role == kAXRadioButtonRole {
-                    add("Clicked text",string(kAXTitleAttribute,node))
-                }
-            }
-            add("Label",string(kAXTitleAttribute,node))
-            add("Description",string(kAXDescriptionAttribute,node))
-            add("Value",string(kAXValueAttribute,node))
-            add("Link",string(kAXURLAttribute,node))
-            var ancestor: AXUIElement? = node
-            for _ in 0..<18 {
-                guard let current = ancestor else { break }
-                if string(kAXRoleAttribute,current) == "AXWebArea" {
-                    add("Page",string(kAXTitleAttribute,current))
-                    add("Page URL",string(kAXURLAttribute,current))
-                    break
-                }
-                ancestor = element(kAXParentAttribute,current)
-            }
-
-            // Only inspect descendants of the selected object. Bound AX round trips for large documents.
-            var queue = [node], cursor = 0, lines: [String] = []
-            let deadline = ProcessInfo.processInfo.systemUptime + 0.3
-            while cursor < queue.count, ProcessInfo.processInfo.systemUptime < deadline, !Task.isCancelled {
-                let current = queue[cursor]; cursor += 1
-                if secure(current) { continue }
-                if cursor > 1 {
-                    for key in [kAXTitleAttribute,kAXValueAttribute,kAXDescriptionAttribute] {
-                        if let line = string(key,current), !lines.contains(line) { lines.append(String(line.prefix(2000))); break }
-                    }
-                }
-                var children: CFArray?
-                let remaining = 48 - queue.count
-                if remaining > 0, AXUIElementCopyAttributeValues(current,kAXChildrenAttribute as CFString,0,remaining,&children) == .success,
-                   let nodes = children as? [AXUIElement] { queue.append(contentsOf:nodes.prefix(remaining)) }
-            }
-            add("Contents",String(lines.joined(separator:"\n").prefix(16000)))
-        }
-        if let window = target.window { add("Document",string(kAXDocumentAttribute,window)) }
-        return ScreenContext(target:target,fields:fields)
-    }
-
-    static func snapshot(for target:PickTarget) async -> CGImage? {
-        guard !target.protected, target.element.map(protectedAncestor) != true,
-              CGPreflightScreenCaptureAccess(), !Task.isCancelled else { return nil }
-        do {
-            let content = try await SCShareableContent.excludingDesktopWindows(true,onScreenWindowsOnly:true)
-            guard let window = content.windows.first(where:{ $0.windowID == target.windowID && $0.owningApplication?.processID == target.pid }),
-                  target.windowFrame.equalTo(window.frame), !Task.isCancelled else { return nil }
-            let image = try await capture(window:window,selection:target.frame)
-            return target.element.map(protectedAncestor) == true ? nil : image
-        } catch { return nil }
-    }
-
     static func capture(window:SCWindow,selection:CGRect) async throws -> CGImage? {
         let filter = SCContentFilter(desktopIndependentWindow:window)
         let config = SCStreamConfiguration()
@@ -298,7 +131,6 @@ enum ScreenInspector {
 enum AttachmentLimits {
     static let textBytes = 8 * 1024 * 1024
     static let imageBytes = 25 * 1024 * 1024
-    static let messageBytes = 64 * 1024 * 1024
     static let imagePixels = 32_000_000
 
     static func validImageSize(width:Int, height:Int) -> Bool {

@@ -144,11 +144,6 @@ extension Coordinator {
         guard tearOff.panels.isEmpty, mini.source.restore(), await wait({ front(target.windowTitle) }) else { print("Close failed"); exit(55) }
         toggle()
         pick(shift:true)
-        guard await wait({ picker.page == .agents && picker.context?.target.windowID == target.windowID }) else { print("Shift-click failed"); exit(56) }
-        picker.close()
-        guard await wait({ front(target.windowTitle) }) else { print("Fixture did not return"); exit(59) }
-        toggle()
-        pick()
         guard await wait({ tearOff.panels.first?.hasFrame == true }) else { exit(60) }
         var closeButton:CFTypeRef?
         guard AXUIElementCopyAttributeValue(mini.source.element,kAXCloseButtonAttribute as CFString,&closeButton) == .success,
@@ -248,13 +243,7 @@ extension Coordinator {
             guard !pad.session.erasing else { exit(37) }
             print("Verified installed E toggle in both directions.")
             pad.board.selectAllItems()
-            guard let selection = pad.board.attachment() else { exit(38) }
-            pad.board.handoff(selection)
-            guard await wait({ picker.page == .agents && picker.active && !picker.loadingRoutes }),
-                  !pad.visible, picker.captures.count == 1, picker.captures[0].fileText == "Fixture note",
-                  picker.captures[0].image != nil else { print("Chooser handoff failed"); exit(39) }
-            picker.close()
-            print("Verified chooser received one image plus the selected note. No message sent.")
+            guard pad.board.selectionImage() != nil, !picker.active else { exit(38) }
             exit(0)
         }
         CGWarpMouseCursorPosition(point)
@@ -273,229 +262,10 @@ extension Coordinator {
             await verifyTearOff(fixture,point:point)
             exit(0)
         }
-        for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
-            let click = CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)
-            click?.flags = .maskShift
-            click?.post(tap:.cghidEventTap)
-        }
-        func renderPicker(_ name:String) async {
-            guard let arg = CommandLine.arguments.firstIndex(of:"--render-chat"), arg+1 < CommandLine.arguments.count,
-                  let panel = NSApp.windows.first(where:{ $0.title == "Swallow selection chat" }) else { return }
-            do {
-                let content = try await SCShareableContent.currentProcess
-                guard let window = content.windows.first(where:{ Int($0.windowID) == panel.windowNumber }),
-                      let crop = try await ScreenInspector.capture(window:window,selection:window.frame),
-                      let png = NSBitmapImageRep(cgImage:crop).representation(using:.png,properties:[:]) else { exit(16) }
-                let url = URL(fileURLWithPath:CommandLine.arguments[arg+1])
-                try png.write(to:name == "chat" ? url : url.deletingLastPathComponent().appendingPathComponent(name + ".png"))
-            } catch { print("Could not render fixture:",error.localizedDescription); exit(16) }
-        }
-        let selected = await wait { self.picker.context != nil && self.picker.context?.imageStatus != "Capturing selection…" }
-        guard selected, let c = picker.context, c.target.windowTitle == alpha.name,
-              c.fields.contains(where:{ $0.1 == "Review launch deck" }) else { print("Selection missing fixture metadata"); exit(7) }
-        if CGPreflightScreenCaptureAccess() {
-            guard let image = c.image, image.width >= Int(c.target.frame.width), image.width < 600 else { print("Unexpected screenshot crop:",c.imageStatus); exit(8) }
-            print("Verified ScreenCaptureKit returned the selected control's image:",image.width,"×",image.height)
-        } else {
-            guard c.image == nil && c.imageStatus == "Screenshot access required" else { exit(8) }
-            print("Screen Recording is off. Verified metadata preview and screenshot permission state.")
-        }
-        let question = "What does this button do?"
-        guard await wait({ NSApp.isActive && NSApp.keyWindow?.title == "Swallow selection chat" }) else {
-            print("Local chat never received focus"); exit(12)
-        }
-        guard await wait({ picker.page == .agents && !picker.loadingRoutes && !picker.providers.isEmpty }) else { print("Agent chooser did not open automatically"); exit(14) }
-        key(kVK_Escape,[])
-        guard await wait({ picker.page == .compose }) else { exit(14) }
-        let chars = Array(question.utf16)
-        for down in [true,false] {
-            let input = CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:down)!
-            input.keyboardSetUnicodeString(stringLength:chars.count,unicodeString:chars)
-            input.postToPid(getpid())
-        }
-        guard await wait({ picker.draft == question }) else { print("Typing missed the local composer"); exit(13) }
-        key(kVK_Return,[])
-        guard await wait({ picker.choosing && !picker.loadingRoutes && !picker.destinations.isEmpty }) else { print("Conversation switcher did not load",picker.page,picker.loadingRoutes,picker.destinations.count,"can submit",picker.canSubmit,"panel",NSApp.keyWindow?.title ?? "none"); exit(14) }
-        let providers = picker.providers
-        guard providers.count >= 2, picker.highlighted == nil,
-              let chooser = NSApp.keyWindow, chooser.frame.width >= 700, chooser.frame.height >= 390 else {
-            print("Agent tabs, neutral selection or expanded picker bounds missing"); exit(14)
-        }
-        key(kVK_ANSI_1,.maskCommand)
-        guard await wait({ picker.page == .conversations && picker.provider == providers[0] }) else { exit(14) }
-        guard await wait({ (NSApp.keyWindow?.firstResponder as? NSTextView)?.isFieldEditor == true }) else {
-            print("Agent search editor did not become first responder"); exit(14)
-        }
-        let first = picker.provider
-        await renderPicker("conversations")
-        let searchProbe = "fixture"
-        for character in searchProbe {
-            let code = Array(String(character).utf16)
-            for down in [true,false] {
-                let input = CGEvent(keyboardEventSource:nil,virtualKey:0,keyDown:down)!
-                input.flags = []
-                input.keyboardSetUnicodeString(stringLength:code.count,unicodeString:code)
-                input.postToPid(getpid())
-            }
-        }
-        guard await wait({ picker.query == searchProbe }) else {
-            print("Agent search input mismatch:",picker.query.count,"characters, editor:",String(describing:NSApp.keyWindow?.firstResponder.map { type(of:$0) })); exit(14)
-        }
-        key(kVK_ANSI_2,.maskCommand)
-        guard await wait({ picker.provider == providers[1] && picker.query.isEmpty }),
-              !picker.matches.isEmpty, picker.matches.allSatisfy({ $0.provider == providers[1] }) else { print("Second agent scope mixed search results"); exit(14) }
-        key(kVK_ANSI_1,.maskCommand)
-        guard await wait({ picker.provider == first && picker.query == searchProbe }) else { print("First agent query lost"); exit(14) }
-        key(kVK_ANSI_2,.maskCommand)
-        guard await wait({ picker.provider == providers[1] && !picker.matches.isEmpty }) else { exit(14) }
-        let expected = picker.matches[0].id
-        key(kVK_DownArrow,[]); key(kVK_Return,[])
-        guard await wait({ !picker.choosing && picker.destination?.id == expected }), picker.draft == question else { print("Keyboard destination selection or draft retention failed"); exit(14) }
-        guard let composeWindow = NSApp.keyWindow, composeWindow.frame.width <= 660, composeWindow.frame.height <= 238 else {
-            print("Selected conversation did not open the compact composer"); exit(14)
-        }
-        key(kVK_ANSI_O,.maskCommand)
-        guard await wait({ picker.choosingFile }) else { print("Attach file did not open the native chooser"); exit(14) }
-        try? await Task.sleep(nanoseconds:750_000_000)
-        key(kVK_Escape,[])
-        guard await wait({ !picker.choosingFile && NSApp.keyWindow?.title == "Swallow selection chat" }),
-              picker.destination?.id == expected, picker.draft == question else { print("Cancel file selection lost the draft",picker.choosingFile,picker.draft == question,picker.destination?.id == expected,NSApp.keyWindow?.title ?? "none"); exit(14) }
-        await renderPicker("composer")
-        guard hasChatElement("Add context",press:true), await wait({ picker.hovered != nil }) else { print("Add did not reopen picker"); exit(14) }
-        key(kVK_Escape,[])
-        guard await wait({ NSApp.keyWindow?.title == "Swallow selection chat" && picker.destination?.id == expected }),
-              picker.captures.count == 1, picker.draft == question else { print("Cancel add lost draft"); exit(14) }
-        guard hasChatElement("Add context",press:true), await wait({ picker.hovered != nil }) else { exit(14) }
-        for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
-            CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:point,mouseButton:.left)?.post(tap:.cghidEventTap)
-        }
-        guard await wait({ picker.captures.count == 2 && picker.canAdd }), picker.destination?.id == expected,
-              picker.draft == question else { print("Second capture or destination lost"); exit(14) }
-        print("Verified automatic agent entry, provider-to-conversation navigation, cancel add and two captures in the same draft.")
-        key(kVK_ANSI_K,.maskCommand)
-        guard await wait({ picker.choosing }) else { exit(14) }
-        key(kVK_Escape,[])
-        guard await wait({ !picker.choosing && picker.destination?.id == expected }) else { print("Back changed the committed destination"); exit(14) }
-        key(kVK_Delete,.maskCommand)
-        guard await wait({ picker.destination == nil && !picker.localOnly && !picker.choosing }),
-              picker.context?.target.windowID == c.target.windowID, picker.draft == question,
-              NSApp.keyWindow?.isVisible == true else { print("Clear failed to preserve the composer"); exit(14) }
-        key(kVK_Return,[])
-        guard await wait({ picker.choosing }) else { print("Cleared draft did not ask for a new conversation"); exit(14) }
-        print("Verified enlarged picker, scoped agent tabs, per-agent query recall, Back, and clearing a conversation without losing the capture or draft.")
-        key(kVK_ANSI_L,.maskCommand)
-        guard await wait({ picker.localOnly && !picker.choosing }), picker.draft == question else { exit(14) }
-        print("Verified multi-provider discovery, keyboard conversation selection and retained draft.")
-        key(kVK_Return,[])
-        guard await wait({ picker.messages.count == 1 }), let msg = picker.messages.first,
-              msg.text == question, picker.draft.isEmpty, msg.attachments.count == 2,
-              msg.attachments[0].fields.elementsEqual(c.fields,by:{ $0 == $1 }),
-              msg.attachments[0].app == c.target.app, msg.attachments[0].windowTitle == alpha.name,
-              msg.attachments[0].bounds == c.target.frame, msg.attachments[0].windowID == c.target.windowID,
-              msg.attachments[0].image === c.image, msg.attachments[0].imageStatus == c.imageStatus else {
-            print("Return did not create an intact question and selection attachment"); exit(14)
-        }
-        key(kVK_Return,[])
-        try? await Task.sleep(nanoseconds:220_000_000)
-        guard picker.messages.count == 1 else { print("Empty message submitted"); exit(15) }
-        await renderPicker("chat")
-        let inspectLabel = "Inspect attachment, " + msg.attachments[0].title
-        @MainActor func hasChatElement(_ name:String,press:Bool = false) -> Bool {
-            let root = AXUIElementCreateApplication(getpid())
-            var value:CFTypeRef?
-            guard AXUIElementCopyAttributeValue(root,kAXWindowsAttribute as CFString,&value) == .success,
-                  var nodes = value as? [AXUIElement] else { return false }
-            var seen = Set<AXUIElement>()
-            while let node = nodes.popLast(), seen.count < 250 {
-                guard seen.insert(node).inserted else { continue }
-                for key in [kAXTitleAttribute,kAXDescriptionAttribute,kAXValueAttribute] {
-                    var text:CFTypeRef?
-                    if AXUIElementCopyAttributeValue(node,key as CFString,&text) == .success, text as? String == name {
-                        return !press || AXUIElementPerformAction(node,kAXPressAction as CFString) == .success
-                    }
-                }
-                if AXUIElementCopyAttributeValue(node,kAXChildrenAttribute as CFString,&value) == .success,
-                   let children = value as? [AXUIElement] { nodes.append(contentsOf:children) }
-            }
-            return false
-        }
-        guard hasChatElement(inspectLabel,press:true) else { print("Submitted attachment could not be opened"); exit(17) }
-        try? await Task.sleep(nanoseconds:350_000_000)
-        guard hasChatElement(alpha.name) else { print("Inspector missing attached source window title"); exit(18) }
-        print("Verified submitted attachment opens and displays its source window.")
-        print("Verified native typing and Return created one local message with the fixture window, exact selection fields, bounds and capture result.")
-        key(kVK_Escape,[])
-        let closed = await wait { !self.picker.active && self.edgeRail.isVisible }
-        guard closed, picker.context == nil, picker.messages.isEmpty else { print("Escape did not dismiss preview. Picker active:",picker.active,"rail visible:",edgeRail.isVisible,"context retained:",picker.context != nil); exit(9) }
-        if fixture.isActive {
-            key(kVK_Space,.maskAlternate)
-            let opened = await wait { self.picker.active }
-            guard opened else { exit(10) }
-            key(kVK_Space,.maskAlternate)
-            let cancelled = await wait { !self.picker.active }
-            guard cancelled && picker.context == nil else { exit(11) }
-        }
-        guard let arg = CommandLine.arguments.firstIndex(of:"--render-chat") else { exit(14) }
-        let directory = URL(fileURLWithPath:CommandLine.arguments[arg+1]).deletingLastPathComponent().appendingPathComponent("file-choice")
-        let file = directory.appendingPathComponent("Sample.txt")
-        let contents = "Swallow native file picker fixture."
-        do {
-            try FileManager.default.createDirectory(at:directory,withIntermediateDirectories:true)
-            try contents.write(to:file,atomically:true,encoding:.utf8)
-        } catch { print(error); exit(14) }
-        picker.fileDirectory = directory
-        picker.start()
-        key(kVK_ANSI_O,.maskCommand)
-        guard await wait({ picker.choosingFile }) else { print("File shortcut from initial selection failed"); exit(14) }
-        // Locate the actual file row in the native chooser. Its initial responder
-        // depends on the system's last-used Finder view and keyboard preferences.
-        func filePoint() -> CGPoint? {
-            guard NSApp.isActive, NSApp.keyWindow is NSOpenPanel else { return nil }
-            let root = AXUIElementCreateApplication(getpid())
-            var v:CFTypeRef?
-            guard AXUIElementCopyAttributeValue(root,kAXWindowsAttribute as CFString,&v) == .success,
-                  var nodes = v as? [AXUIElement] else { return nil }
-            var seen = Set<AXUIElement>()
-            while let node = nodes.popLast(), seen.count < 1500 {
-                guard seen.insert(node).inserted else { continue }
-                for attribute in [kAXTitleAttribute,kAXValueAttribute,kAXDescriptionAttribute] {
-                    var value:CFTypeRef?
-                    if AXUIElementCopyAttributeValue(node,attribute as CFString,&value) == .success,
-                       let label = value as? String, ["Sample.txt","Sample"].contains(label),
-                       var p = position(node) { p.x += 5; p.y += 6; return p }
-                }
-                for attribute in [kAXChildrenAttribute,"AXSheets"] {
-                    var value:CFTypeRef?
-                    if AXUIElementCopyAttributeValue(node,attribute as CFString,&value) == .success,
-                       let children = value as? [AXUIElement] { nodes.append(contentsOf:children) }
-                }
-            }
-            return nil
-        }
-        var targetPoint:CGPoint?
-        guard await wait({ targetPoint = filePoint(); return targetPoint != nil }), let pt = targetPoint else {
-            print("Temporary file row not found in native chooser"); exit(14)
-        }
-        for click in 1...2 {
-            for kind in [CGEventType.leftMouseDown,.leftMouseUp] {
-                let event = CGEvent(mouseEventSource:nil,mouseType:kind,mouseCursorPosition:pt,mouseButton:.left)
-                event?.setIntegerValueField(.mouseEventClickState,value:Int64(click))
-                event?.post(tap:.cghidEventTap)
-            }
-            try? await Task.sleep(nanoseconds:90_000_000)
-        }
-        try? await Task.sleep(nanoseconds:400_000_000)
-        if let dialog = NSApp.keyWindow as? NSOpenPanel, dialog.urls == [file] {
-            _ = hasChatElement("Attach",press:true)
-        }
-        guard await wait({ !picker.choosingFile && picker.page == .agents }),
-              picker.captures.count == 1, picker.captures[0].fileText == contents, picker.context == nil else {
-            print("File did not reach agent chooser with its contents",picker.choosingFile,picker.page,picker.captures.count,NSApp.keyWindow?.title ?? "none"); exit(14)
-        }
         picker.close()
-        print("Verified selecting a real file first and cancelling a file selection with a draft intact.")
+        guard !picker.active else { exit(11) }
         if let saved { CGWarpMouseCursorPosition(saved) }
-        print("Verified installed picker shortcut, exact fixture button hover and click, local preview, and dismissal.")
+        print("Verified installed picker shortcut, hover and dismissal.")
         NSApp.terminate(nil)
     }
 

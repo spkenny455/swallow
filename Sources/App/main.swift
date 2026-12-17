@@ -60,10 +60,9 @@ import UserNotifications
                 return true
             }
             if self.canvas?.visible == true { return false }
-            if self.picker.choosingFile { return false }
             if self.picker.active {
                 if case .cancel = key {
-                    DispatchQueue.main.async { self.picker.cancelOrClose() }
+                    DispatchQueue.main.async { self.picker.close() }
                     return true
                 }
                 return false
@@ -76,16 +75,6 @@ import UserNotifications
     )
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
-    #if SWALLOW_UI_TESTS
-        if let i = CommandLine.arguments.firstIndex(of:"--verify-claude-receipt"), i+1 < CommandLine.arguments.count {
-            let id = CommandLine.arguments[i+1]
-            Task {
-                do { try ClaudeDelivery.verifyFixtureReceipt(id); print("Verified the exact instruction, capture metadata and image count against the recorded Claude receipt."); exit(0) }
-                catch { print(error.localizedDescription); exit(1) }
-            }
-            return
-        }
-    #endif
         if CommandLine.arguments.contains("--access-report") {
             print("Accessibility trust: " + String(AXIsProcessTrusted()))
             print("Screen capture access: " + String(CGPreflightScreenCaptureAccess()))
@@ -270,14 +259,6 @@ import UserNotifications
                 let pad = try SwallowCanvas(url:path)
                 pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
                 pad.onClose = { [weak self] in self?.edgeRail.show() }
-                pad.board.handoff = { [weak self,weak pad] attachment in
-                    guard let self, let pad else { return }
-                    pad.dismiss()
-                    guard !pad.visible else { return }
-                    self.edgeRail.hide()
-                    self.dismissGuideForPicker()
-                    self.picker.routeCanvas(attachment)
-                }
                 canvas = pad
             }
             edgeRail.hide()

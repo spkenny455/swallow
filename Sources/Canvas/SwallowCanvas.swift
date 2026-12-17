@@ -82,12 +82,6 @@ private struct CanvasActions:View {
     var body:some View {
         HStack(spacing:5) {
             if !s.selection.isEmpty {
-                Button {
-                    if let data = view.attachment() { view.handoff(data) }
-                } label: {
-                    Label("Send to agent",systemImage:"paperplane.fill").font(.system(size:13,weight:.semibold))
-                        .padding(.horizontal,15).frame(height:36).foregroundStyle(.white).background(Color.accentColor,in:Capsule())
-                }.buttonStyle(.plain).help("Send selection to agent  ⌘Return")
                 CanvasControl(symbol:"trash",hint:"Delete selection  ⌫") { view.deleteItems() }
                 Divider().frame(height:17)
             }

@@ -9,7 +9,6 @@ struct AttentionItem: Equatable {
 
     var request: String? = nil
     var allowsBanner = true
-    var claudeRecord: URL?
 
     var agent: (name:String, bundle:String, url:URL?) {
         var link = URLComponents()

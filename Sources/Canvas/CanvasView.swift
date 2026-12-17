@@ -10,7 +10,6 @@ import UniformTypeIdentifiers
     let session:CanvasSession
     var close: () -> Void = {}
     var onShortcut: (GuideAction) -> Void = { _ in }
-    var handoff: (SelectionAttachment) -> Void = { _ in }
     private var editor:NSTextView?
     private var typingHistory = UndoManager()
     private var editing:CanvasItem?
@@ -178,7 +177,7 @@ import UniformTypeIdentifiers
     }
 
     // Render only the selected objects into a separate bitmap. Never sample the overlay or desktop.
-    func attachment() -> SelectionAttachment? {
+    func selectionImage() -> CGImage? {
         finishEditing()
         let items = session.sheet.items.filter { session.selection.contains($0.id) }
         guard !items.isEmpty else { return nil }
@@ -196,9 +195,7 @@ import UniformTypeIdentifiers
         Self.paper.setFill(); rect.fill()
         for item in items { paint(item) }
         NSGraphicsContext.restoreGraphicsState()
-        guard let image = cg.makeImage() else { return nil }
-        let notes = items.filter { $0.kind == .note || $0.kind == .link }.map(\.text).joined(separator:"\n")
-        return SelectionAttachment(canvas:image,notes:notes)
+        return cg.makeImage()
     }
 
     override func resetCursorRects() {
@@ -587,7 +584,7 @@ import UniformTypeIdentifiers
         case "v": _ = insert(.general,at:world(center))
         case "a": selectAllItems()
         case "c","x":
-            guard let image = attachment()?.image else { return true }
+            guard let image = selectionImage() else { return true }
             NSPasteboard.general.clearContents()
             if NSPasteboard.general.writeObjects([NSImage(cgImage:image,size:.zero)]), key == "x" { deleteItems() }
         case "+","=": session.zoom(1.25,around:center)
@@ -596,7 +593,6 @@ import UniformTypeIdentifiers
         case "n": onShortcut(.sheet); session.addSheet()
         case "[","{": changePage(-1)
         case "]","}": changePage(1)
-        case "\r": if let data = attachment() { onShortcut(.send); handoff(data) }
         default: return false
         }
         return true

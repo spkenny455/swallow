@@ -12,7 +12,7 @@ compile_check() {
         Sources/Capture/PrivateInput.swift Sources/Rail/RailMotion.swift Sources/Agents/Usage.swift \
         Sources/Agents/ClaudeUsage.swift Sources/Agents/ClaudeStatus.swift Sources/Agents/GrokStatus.swift \
         Sources/Agents/Agents.swift Sources/Agents/Attention.swift Sources/Canvas/CanvasBook.swift \
-        Sources/Handoff/ClaudeReceipt.swift Sources/Capture/ImageCrop.swift \
+        Sources/Capture/ImageCrop.swift \
         "Tests/$1.swift" -o "$scratch/$1"
 }
 case "${1:-}" in

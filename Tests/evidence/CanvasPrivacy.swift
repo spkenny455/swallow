@@ -8,13 +8,12 @@ import AppKit
  let note=CanvasItem(kind:.note,frame:CGRect(x:20,y:20,width:200,height:40),text:"Public")
  let secret=CanvasItem(kind:.note,frame:CGRect(x:40,y:20,width:190,height:40),text:"PRIVATE")
  s.changeItems{$0=[note]};s.selection=[note.id]
- let a=v.attachment()!
+ let a=v.selectionImage()!
  s.changeItems{$0.append(secret)};s.selection=[note.id]
- let b=v.attachment()!
- precondition(a.fileText=="Public" && b.fileText=="Public")
- precondition((a.image!.dataProvider!.data! as Data)==(b.image!.dataProvider!.data! as Data))
- s.selection=[];precondition(v.attachment()==nil)
- s.selection=[secret.id];precondition(v.attachment()!.fileText=="PRIVATE")
- print("PASS text, pixels, empty selection, alternate selection")
+ let b=v.selectionImage()!
+ precondition((a.dataProvider!.data! as Data)==(b.dataProvider!.data! as Data))
+ s.selection=[];precondition(v.selectionImage()==nil)
+ s.selection=[secret.id];precondition((v.selectionImage()!.dataProvider!.data! as Data) != (a.dataProvider!.data! as Data))
+ print("PASS selection pixels, empty selection, alternate selection")
  }
 }

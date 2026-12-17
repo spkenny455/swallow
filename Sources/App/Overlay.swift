@@ -187,7 +187,7 @@ struct Entry: Identifiable {
                 }
                 lastBudgetRead = now
                 if !finishedReadingUsage { finishedReadingUsage = true }
-                if detected[BudgetProvider.openAI.rawValue] != nil, let executable = ConversationRouter.codexExecutable,
+                if detected[BudgetProvider.openAI.rawValue] != nil, let executable = CodexQuota.codexExecutable,
                    codexRefresh.begin(local:local,now:now) {
                     checkCodex(executable)
                 }
@@ -199,7 +199,7 @@ struct Entry: Identifiable {
     private func checkCodex(_ executable:URL) {
         Task { [self] in
             let rows = await Task.detached(priority:.utility) {
-                (try? ConversationRouter.accountLimits(executable:executable)) ?? []
+                (try? CodexQuota.accountLimits(executable:executable)) ?? []
             }.value
             codexRefresh.finish(rows,now:Date())
             if rows.isEmpty { NSLog("Swallow: Codex account usage unavailable. Backing off before the next check.") }

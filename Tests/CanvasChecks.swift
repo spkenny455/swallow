@@ -158,10 +158,7 @@ import Carbon
         s.selection = [s.sheet.items[0].id,s.sheet.items[1].id,s.sheet.items[2].id]
         pad.togglePaper()
         precondition(s.transparent)
-        let a = v.attachment()!
-        let payload = ConversationRouter.message("Review",[a])
-        precondition(payload.contains("Launch notes") && payload.contains("Invite five teams") && !payload.contains("Private note"))
-        try NSBitmapImageRep(cgImage:a.image!).representation(using:.png,properties:[:])!.write(to:dir.appendingPathComponent("selection.png"))
+        try NSBitmapImageRep(cgImage:v.selectionImage()!).representation(using:.png,properties:[:])!.write(to:dir.appendingPathComponent("selection.png"))
         pad.togglePaper()
         let b = NSPasteboard.withUniqueName()
         defer { b.releaseGlobally() }
@@ -173,7 +170,6 @@ import Carbon
         try "Do not include file contents".write(to:txt,atomically:true,encoding:.utf8)
         b.clearContents(); b.writeObjects([txt as NSURL,dir.appendingPathComponent("selection.png") as NSURL])
         precondition(v.insert(b,at:pt(80,100)) && s.sheet.items.suffix(2).map(\.kind) == [.file,.picture])
-        precondition(v.attachment()!.fileText == nil)
         let image = s.sheet.items.last!.bitmap!
         b.clearContents(); b.setData(image,forType:.png)
         precondition(v.insert(b,at:pt(110,90)) && s.sheet.items.last?.kind == .picture)
