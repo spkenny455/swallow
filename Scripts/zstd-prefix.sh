@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/.."
 prefix=${ZSTD_PREFIX:-"$PWD/build/zstd"}
 if [ ! -f "$prefix/lib/libzstd.a" ] && [ -z "${ZSTD_PREFIX:-}" ]; then
     prefix=$(brew --prefix zstd)

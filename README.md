@@ -28,7 +28,7 @@ Read a change beside the browser preview. Pick your editor on its own again and 
 
 ### Picture in picture for anything
 
-Like YouTube’s mini player, but for any part of your screen. Use **Tear Off** to float a live test run over your editor. Click it to work in the original window.
+Like YouTube’s mini player, but for any part of your screen. Press <kbd>⌥</kbd> + <kbd>Space</kbd>, then click a pane or drag over a test run to float it above your editor. Click it to work in the original window.
 
 </td></tr>
 <tr><td valign="top">
@@ -39,9 +39,9 @@ Open **Canvas** to draw a flow, double-click to type or drop in an image. Close 
 
 </td><td valign="top">
 
-### Bring a question to an agent
+### Share a selection with an agent
 
-Press <kbd>⌥</kbd> + <kbd>Space</kbd> and Shift-click an error. Choose a conversation and review what goes with it. Swallow works with the agents you already use. No model is required for window switching.
+Press <kbd>⌥</kbd> + <kbd>Space</kbd>, release both keys, then **Shift-click** the item you want to share. Choose an agent and a conversation, then review the attachment before sending.
 
 </td></tr>
 </table>
@@ -139,10 +139,21 @@ These checks use synthetic records, temporary storage, a local test receiver and
 
 ## Source and distribution
 
-`main.swift` coordinates the app. Window discovery, rail presentation, shortcuts and splitting are separate from the Canvas, selection and routing code. `Tests/` holds both the background checks and the opt-in desktop verifier.
+Start with [main.swift](Sources/App/main.swift) for app startup and global shortcuts.
+
+| Folder | What lives here |
+| --- | --- |
+| [App](Sources/App) | Menu bar, lifecycle and shared state |
+| [Windows](Sources/Windows) · [Rail](Sources/Rail) | Window discovery, pins, splits, switcher and keyboard guide |
+| [Capture](Sources/Capture) · [Handoff](Sources/Handoff) | Tear Off, selection privacy, conversation picker and delivery |
+| [Agents](Sources/Agents) | Local agent activity and usage budgets |
+| [Canvas](Sources/Canvas) | Drawing, typed notes and local storage |
+| [CZstd](Sources/CZstd) | Swift import for the Zstandard library |
+| [Resources](Resources) · [Scripts](Scripts) | App metadata, artwork, dependency checks and Git hook |
+| [Tests](Tests) · [website](website) | Test suites and the Swallow website |
 
 The app statically links Zstandard. The build includes its [BSD notice](Resources/Zstandard-LICENSE.txt). Swallow is licensed under the [MIT License](LICENSE). Keep private captures, agent records, Canvas archives, build products and signing material out of source control.
 
 ## Local checks before committing
 
-Install Gitleaks and copy the executable script `pre-commit` to `.git/hooks/pre-commit` in each new checkout unless a hook already exists. The script scans staged changes and blocks private captures and local data. Hooks stay local. Keep private desktop screenshots out of public packages. See the [website guide](website/README.md) for the packaging command.
+Install Gitleaks and copy the executable script `Scripts/pre-commit` to `.git/hooks/pre-commit` in each new checkout unless a hook already exists. The script scans staged changes and blocks private captures and local data. Hooks stay local. Keep private desktop screenshots out of public packages. See the [website guide](website/README.md) for the packaging command.

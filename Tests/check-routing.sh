@@ -29,6 +29,10 @@ with sqlite3.connect(Path(os.environ["CODEX_HOME"]) / "state_5.sqlite") as db:
     keys = list(review)
     db.execute("insert into threads (" + ",".join(keys) + ") values (" + ",".join("?" for _ in keys) + ")", list(review.values()))
 REVIEW
-zprefix=$(./zstd-prefix.sh)
-swiftc -I CZstd -Xcc "-I$zprefix/include" "$zprefix/lib/libzstd.a" -module-cache-path build/module-cache PrivateInput.swift TrustedProviders.swift Usage.swift ClaudeUsage.swift GrokStatus.swift ClaudeStatus.swift Attention.swift ImageCrop.swift ScreenContext.swift ConversationRouter.swift Tests/ConversationRouteCheck.swift -o "$scratch/check"
+zprefix=$(./Scripts/zstd-prefix.sh)
+swiftc -I Sources/CZstd -Xcc "-I$zprefix/include" "$zprefix/lib/libzstd.a" -module-cache-path build/module-cache \
+        Sources/Capture/PrivateInput.swift Sources/Handoff/TrustedProviders.swift Sources/Agents/Usage.swift \
+        Sources/Agents/ClaudeUsage.swift Sources/Agents/GrokStatus.swift Sources/Agents/ClaudeStatus.swift \
+        Sources/Agents/Attention.swift Sources/Capture/ImageCrop.swift Sources/Capture/ScreenContext.swift \
+        Sources/Handoff/ConversationRouter.swift Tests/ConversationRouteCheck.swift -o "$scratch/check"
 "$scratch/check"

@@ -7,10 +7,10 @@ fi
 cd "$(dirname "$0")/.."
 out=$(mktemp -d /private/tmp/swallow-canvas-test.XXXXXX)
 echo "$out"
-zstd_prefix="$(./zstd-prefix.sh)"
+zstd_prefix="$(./Scripts/zstd-prefix.sh)"
 set --
-for source in *.swift; do
-    if [ "$source" != main.swift ]; then set -- "$@" "$source"; fi
+for source in Sources/*/*.swift; do
+    if [ "$source" != Sources/App/main.swift ]; then set -- "$@" "$source"; fi
 done
-swiftc -I CZstd -Xcc "-I$zstd_prefix/include" "$zstd_prefix/lib/libzstd.a" -module-cache-path build/module-cache -swift-version 5 -parse-as-library "$@" Tests/CanvasChecks.swift -o "$out/check"
+swiftc -I Sources/CZstd -Xcc "-I$zstd_prefix/include" "$zstd_prefix/lib/libzstd.a" -module-cache-path build/module-cache -swift-version 5 -parse-as-library "$@" Tests/CanvasChecks.swift -o "$out/check"
 "$out/check" "$out"
