@@ -15,7 +15,7 @@
 
 Pin your editor to **1**, Claude Code to **2** and your browser to **3**. While Claude works, stay in your editor. When you need the terminal, tap <kbd>Left ⌘</kbd> then <kbd>2</kbd>. Double-tap <kbd>Left ⌘</kbd> to come right back.
 
-Swallow lives at the edge of your Mac. Open the window list to see what's running, which agents have replied and how much of your OpenAI, Claude and Grok budgets you have left, where available.
+Swallow lives at the edge of your Mac. Check your remaining OpenAI, Claude and Grok budgets and reset times wherever usage data is available.
 
 <table>
 <tr><td width="50%" valign="top">
@@ -39,9 +39,9 @@ Open **Canvas** to draw a flow, double-click to type or drop in an image. Close 
 
 </td><td valign="top">
 
-### Share a selection with an agent
+### See which agent needs you
 
-Press <kbd>⌥</kbd> + <kbd>Space</kbd>, release both keys, then **Shift-click** the item you want to share. Choose an agent and a conversation, then review the attachment before sending.
+Open the window list to spot replies and requests for input. Jump to the conversation, reply in the original app, then double-tap <kbd>Left ⌘</kbd> to return.
 
 </td></tr>
 </table>
@@ -111,31 +111,28 @@ open "$HOME/Applications/Swallow.app"
 | Bring window 2 alongside | <kbd>Left ⌘</kbd> then hold <kbd>⇧</kbd>, tap <kbd>2</kbd> and release Shift |
 | Split windows 1 and 2 | <kbd>Left ⌘</kbd> then hold <kbd>⇧</kbd> and tap <kbd>1</kbd> then <kbd>2</kbd> |
 | Create a live Tear Off | <kbd>⌥</kbd> + <kbd>Space</kbd> then click a pane or drag to crop |
-| Choose an agent conversation | <kbd>⌥</kbd> + <kbd>Space</kbd> then Shift-click |
 | Open or close Canvas | <kbd>Left ⌘</kbd> then <kbd>C</kbd> |
 | See the full shortcut guide | <kbd>Left ⌘</kbd> then <kbd>?</kbd> |
 
 ## Permissions and data
 
-- Accessibility supports shortcuts, window discovery, focus, tiling, picking elements and Claude handoff. Screen Recording supports selection images and live Tear Off panels. Notifications are optional.
+- Accessibility supports shortcuts, window discovery, focus, tiling, pane selection. Screen Recording supports live Tear Off panels. Notifications are optional.
 - Canvas stores notes, ink, view state, file references and embedded image copies in `~/Library/Application Support/Aside/Canvas.plist`. Pins, notification state and preferences use macOS user defaults.
-- Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Swallow. Missing or stale data can affect limits, unread status and destinations. The Codex usage cache keeps file stamps and derived limits in memory.
-- A handoff includes selected text or the clicked control, its selected image where available, and files you explicitly attach. Inspect an attachment to include its extra context. Window titles, URLs, document paths, and images of larger text fields require opting in. Check visible pixels before sharing. Accessibility protection depends on what the source app reports. Codex uses a local CLI queue and checks its receipt. Claude delivery controls the desktop app and uses the clipboard, then checks the local transcript. Copy-and-open destinations place text on the clipboard for manual delivery. A provider can process submitted content remotely. A queue receipt does not establish that an agent replied. Clipboard history tools may retain copies. Provider signing identities are checked before handoff. Unsigned helpers are rejected. Text files are limited to 8 MiB, images to 25 MiB and 32 megapixels, and outgoing messages to 64 MiB including encoding. The local Canvas archive limit is 256 MiB.
+- Agent readers inspect locally available usage reports, session metadata, databases and recent log tails. These formats can change independently of Swallow. Missing or stale data can affect limits and unread status. The Codex usage cache keeps file stamps and derived limits in memory.
 
 ## Verify a build
 
-From the repository folder, run `./prepare-zstd.sh` once if you skipped installation. Then run the following checks with Python 3 available. The first command compiles and links without signing or installing the app.
+From the repository folder, run `./prepare-zstd.sh` once if you skipped installation. Then run the following checks. The first command compiles and links without signing or installing the app.
 
 ```sh
 ./build.sh --check
 ./Tests/check-background.sh
-./Tests/check-handoff-privacy.sh
 ./Tests/check-privacy.sh
 ```
 
-These checks use synthetic records, temporary storage, a local test receiver and offscreen rendering. They do not send real messages or require access to your conversations. Run `./Tests/check-background.sh --benchmark` for the optional synthetic workload.
+These checks use synthetic records, temporary storage, and offscreen rendering. They do not send real messages or require access to your conversations. Run `./Tests/check-background.sh --benchmark` for the optional synthetic workload.
 
-**Interactive tests control the desktop.** Use a separate, disposable macOS session without personal accounts. The default executable excludes the interactive verifier. The `--ui-tests` build produces `build/SwallowUITests.app` with that verifier enabled. The installed-app and Canvas scripts also require `SWALLOW_INTERACTIVE_TESTS=1`. The separate routing integration script invokes the installed Codex CLI against a disposable home. None of these integrations run in the background suite.
+**Interactive tests control the desktop.** Use a separate, disposable macOS session without personal accounts. The default executable excludes the interactive verifier. The `--ui-tests` build produces `build/SwallowUITests.app` with that verifier enabled. The installed-app and Canvas scripts also require `SWALLOW_INTERACTIVE_TESTS=1`. None of these integrations run in the background suite.
 
 ## Source and distribution
 
@@ -145,7 +142,7 @@ Start with [main.swift](Sources/App/main.swift) for app startup and global short
 | --- | --- |
 | [App](Sources/App) | Menu bar, lifecycle and shared state |
 | [Windows](Sources/Windows) · [Rail](Sources/Rail) | Window discovery, pins, splits, switcher and keyboard guide |
-| [Capture](Sources/Capture) · [Handoff](Sources/Handoff) | Tear Off, selection privacy, conversation picker and delivery |
+| [Capture](Sources/Capture) | Pane selection, cropping and live Tear Off previews |
 | [Agents](Sources/Agents) | Local agent activity and usage budgets |
 | [Canvas](Sources/Canvas) | Drawing, typed notes and local storage |
 | [CZstd](Sources/CZstd) | Swift import for the Zstandard library |
