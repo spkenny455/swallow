@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1-universal.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -48,9 +48,9 @@ Press <kbd>⌥</kbd> + <kbd>Space</kbd> and Shift-click an error. Choose a conve
 
 ## Install and run
 
-[**Download Swallow 0.1 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1-universal.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1)
+[**Download Swallow 0.1 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1/Swallow-0.1.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1)
 
-1. Open the downloaded **Swallow-0.1-universal.dmg**.
+1. Open the downloaded **Swallow-0.1.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
