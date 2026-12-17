@@ -10,6 +10,7 @@ nav{height:88px;gap:30px;font-weight:550;font-size:15px}
 .brand{margin-right:auto;gap:8px;font-size:26px;letter-spacing:-.04em;font-weight:650}
 .brand img{width:36px}
 .gh,.get{gap:8px}
+nav .get{white-space:nowrap}
 .hero .get{display:inline-flex}
 .get{background:#102336;color:white;font-weight:550;border-radius:40px;padding:12px 20px;box-shadow:0 3px 7px #18314b24}
 a:hover,button:hover{opacity:.79}
@@ -51,6 +52,16 @@ h1{font-size:clamp(30px,8.35vw,48px);line-height:1.04}
 .land{min-height:0;background-position:41% bottom}
 .hero{padding:40px 0 128px}
 .hero>p{font-size:16px}
+}
+@media(max-width:440px){
+nav .gh span{display:none}
+nav .gh{justify-content:center;width:34px;height:44px;font-size:18px}
+nav{gap:6px}
+}
+@media(max-width:370px){
+nav .brand{font-size:18px}
+nav .brand img{width:24px}
+nav .get svg{display:none}
 }
 body{background:white}
 @media(max-width:720px){
