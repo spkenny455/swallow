@@ -299,8 +299,14 @@ private struct MiniGlyph: View {
     }
     func add(_ hit:PickTarget,_ rect:CGRect) {
         guard panels.count < 2 else { notice("Close a preview before opening another."); return }
-        guard !hit.protected, let window = hit.window, AXIsProcessTrusted() else {
-            notice("Choose an accessible window without protected content."); return
+        guard AXIsProcessTrusted() else {
+            notice("Allow Swallow in System Settings → Privacy & Security → Accessibility to use Tear Off."); return
+        }
+        guard !hit.protected else {
+            notice("Tear Off can’t show protected content."); return
+        }
+        guard let window = hit.window else {
+            notice("Swallow couldn’t identify the window. Try selecting another part of it."); return
         }
         guard CGPreflightScreenCaptureAccess() else {
             notice("Allow screen recording for Swallow in System Settings to use Tear Off."); return

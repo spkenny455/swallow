@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import Carbon
 import Combine
 import UserNotifications
@@ -8,6 +9,10 @@ import UserNotifications
     let state = State(pinDefaults:CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-swallow-rail","--verify-picker","--verify-canvas"].contains($0) }) ? UserDefaults(suiteName:"local.siderail.fixture.pins")! : .standard)
     #else
     let state = State(pinDefaults:.standard)
+    #endif
+    var setupWindow: NSWindow?
+    #if SWALLOW_RELEASE
+    private var updates: SwallowUpdates?
     #endif
     let picker = ContextPicker()
     let tearOff = TearOff()
@@ -187,6 +192,11 @@ import UserNotifications
         }
         windowRefresh?.tolerance = 1
         updateAgentTimer()
+    #if !SWALLOW_UI_TESTS
+        if !CommandLine.arguments.contains(where: { $0.hasPrefix("--request-") }) {
+            showSetupIfNeeded()
+        }
+    #endif
     #if SWALLOW_UI_TESTS
         if CommandLine.arguments.contains("--verify-picker") {
             Task { await verifyPicker() }
@@ -208,6 +218,30 @@ import UserNotifications
             DispatchQueue.main.asyncAfter(deadline: .now()+1) { self.verifyUI() }
         }
     #endif
+    }
+
+    private func showSetupIfNeeded() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "accessSetupShown") else { return }
+        let status = AccessStatus.current()
+        guard status.needsSetup(in: defaults) else { return }
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                              backing: .buffered, defer: false)
+        window.title = "Swallow"
+        window.isReleasedWhenClosed = false
+        let view = AccessSetup(status: status, accessibility: { [weak self] in
+            self?.state.enableWindowAccess()
+        }, recording: { [weak self] in
+            self?.picker.enableImage()
+        }, finish: { [weak window] in window?.close() })
+        let host = NSHostingController(rootView: view)
+        window.contentViewController = host
+        window.setContentSize(host.view.fittingSize)
+        window.center()
+        setupWindow = window
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        defaults.set(true, forKey: "accessSetupShown")
     }
 
     private(set) var windowRefresh: Timer?

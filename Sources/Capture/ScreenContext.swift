@@ -44,14 +44,21 @@ enum ScreenInspector {
         string(kAXSubroleAttribute,node) == kAXSecureTextFieldSubrole || (attribute("AXProtectedContent",node) as? Bool == true)
     }
 
-    private static func protectedAncestor(of hit:AXUIElement) -> Bool {
-        var node:AXUIElement? = hit
-        for _ in 0..<24 {
-            guard let current = node else { return false }
-            if secure(current) { return true }
-            node = element(kAXParentAttribute,current)
+    // A leaf may omit AXWindow. Walk its actual parents, checking protection
+    // through the window itself. A broken or cyclic chain cannot authorize capture.
+    static func inspect<Node: Hashable>(_ hit: Node, secure: (Node) -> Bool,
+                                        isWindow: (Node) -> Bool, parent: (Node) -> Node?)
+        -> (window: Node?, protected: Bool) {
+        var seen = Set<Node>()
+        var node = hit
+        for _ in 0..<128 {
+            guard seen.insert(node).inserted else { break }
+            if secure(node) { return (nil, true) }
+            if isWindow(node) { return (node, false) }
+            guard let next = parent(node) else { break }
+            node = next
         }
-        return node != nil
+        return (nil, false)
     }
 
     static func target(at point:CGPoint, onlyOwner:pid_t? = nil) -> PickTarget? {
@@ -68,14 +75,19 @@ enum ScreenInspector {
             AXUIElementSetMessagingTimeout(root,0.12)
             var hit: AXUIElement?
             AXUIElementCopyElementAtPosition(root,Float(point.x),Float(point.y),&hit)
-            let window = hit.flatMap { element(kAXWindowAttribute,$0) ?? (string(kAXRoleAttribute,$0) == kAXWindowRole ? $0 : nil) }
+            let inspection = hit.map { leaf in
+                inspect(leaf, secure: secure, isWindow: {
+                    string(kAXRoleAttribute,$0) == kAXWindowRole
+                }, parent: { element(kAXParentAttribute,$0) })
+            }
+            let window = inspection?.window
             let title = window.flatMap { string(kAXTitleAttribute,$0) } ?? row[kCGWindowName as String] as? String ?? ""
             let hitFrame = hit.flatMap(frame)?.intersection(windowFrame)
             let hasHit = hitFrame?.contains(point) == true
             return PickTarget(pid:pid,bundle:app?.bundleIdentifier,app:app?.localizedName ?? "Application",
                               windowID:id,windowFrame:windowFrame,windowTitle:title,
                               frame:hasHit ? hitFrame! : windowFrame,role:hasHit ? (hit.flatMap { string(kAXRoleDescriptionAttribute,$0) } ?? "Element") : "Window",
-                              element:hasHit ? hit : nil,window:window,protected:hit.map(protectedAncestor) ?? false)
+                              element:hasHit ? hit : nil,window:window,protected:inspection?.protected ?? false)
         }
         return nil
     }

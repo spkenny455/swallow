@@ -1,6 +1,19 @@
 import AppKit
 @main @MainActor struct Privacy {
  static func main() throws {
+ func inspect(_ depth: Int, protected: Int? = nil, cycle: Bool = false) -> (Int?, Bool) {
+     ScreenInspector.inspect(0, secure: { $0 == protected }, isWindow: { $0 == depth },
+                             parent: { cycle ? 0 : ($0 == 90 ? nil : $0 + 1) })
+ }
+ precondition(inspect(0) == (0, false))
+ precondition(inspect(24) == (24, false))
+ precondition(inspect(60) == (60, false))
+ for index in [0, 23, 24, 45, 60] {
+     precondition(inspect(60, protected: index) == (nil, true))
+ }
+ precondition(inspect(100) == (nil, false))
+ precondition(inspect(60, cycle: true) == (nil, false))
+ print("PASS Tear Off direct, deep, protected, incomplete and cyclic paths")
  NSApplication.shared.setActivationPolicy(.prohibited)
  let url=URL(fileURLWithPath:FileManager.default.currentDirectoryPath+"/build/isolated-sheet/Canvas.plist")
  let s=try CanvasSession(store:CanvasStore(url:url))

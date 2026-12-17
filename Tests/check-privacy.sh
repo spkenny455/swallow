@@ -11,5 +11,7 @@ swiftc -parse-as-library -module-cache-path build/module-cache Sources/Capture/P
         Sources/Canvas/CanvasBook.swift Sources/Canvas/CanvasView.swift build/Action.swift \
         Sources/Capture/ScreenContext.swift Sources/Capture/ImageCrop.swift Tests/evidence/CanvasPrivacy.swift -o build/canvasprivacy
 build/canvasprivacy
+swiftc -parse-as-library -module-cache-path build/module-cache Sources/App/AccessSetup.swift Tests/AccessChecks.swift -o build/access-checks
+build/access-checks
 swiftc -parse-as-library -module-cache-path build/module-cache Sources/Agents/TrustedProviders.swift Tests/ProviderTrust.swift -o build/trust
 build/trust "$@"
