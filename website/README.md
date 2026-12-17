@@ -1,5 +1,5 @@
 # Swallow website
 
-Run `python3 website/package.py` from the repository root. Open `index.html` inside the printed directory to preview the page. Packaging uses an explicit file list and leaves out the private screenshot gallery. It never publishes.
+Run `python3 website/package.py` from the repository root. Preview the printed folder and deploy only that folder. Never upload the working tree or all of `dist`.
 
-The local design preview in `dist/index.html` depends on private desktop captures that are deliberately absent from Git. Never deploy the entire working directory or `dist`.
+The eight reviewed screenshots are hosted on swallow.fyi and kept out of Git. For a fresh checkout, download the named PNGs from `https://swallow.fyi/assets/` into `website/dist/assets/`. The names and SHA-256 checksums are in `package.py`. The build stops if any screenshot is absent or changed, or the gallery references differ. Review new images for private content before updating the checksums.
