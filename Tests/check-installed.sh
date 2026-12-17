@@ -19,6 +19,7 @@ fi
 # The fixture is a separate application. The installed verifier enumerates only
 # its windows and checks the actual focused AX element after native key events.
 sed -e 's/local.siderail.overlay/local.siderail.windowfixture/' -e 's/<string>Siderail<\//<string>WindowFixture<\//g' -e 's/<key>LSUIElement<\/key><true\/>/<key>LSUIElement<\/key><false\/>/' Resources/Info.plist > "$fixture/Contents/Info.plist"
+plutil -replace LSUIElement -bool NO "$fixture/Contents/Info.plist"
 plutil -replace CFBundleDisplayName -string "Window Fixture" "$fixture/Contents/Info.plist"
 plutil -replace CFBundleName -string "Window Fixture" "$fixture/Contents/Info.plist"
 plutil -insert CFBundleURLTypes -json '[{"CFBundleURLSchemes":["swallow-fixture"],"CFBundleTypeRole":"Viewer"}]' "$fixture/Contents/Info.plist"

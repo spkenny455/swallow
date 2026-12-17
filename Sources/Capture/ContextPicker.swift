@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import ScreenCaptureKit
 
 private final class PickerPanel: NSPanel {
     override var canBecomeKey: Bool { true }
@@ -166,8 +167,16 @@ private final class PickSurface: NSView {
         }
     }
     func enableImage() {
-        if !CGRequestScreenCaptureAccess(), let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
+        // Ask through the same API as Tear Off. This does not start a stream.
+        Task {
+            do {
+                _ = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+            } catch {
+                NSLog("Swallow Screen Recording request failed (%@ %ld)", (error as NSError).domain, (error as NSError).code)
+                if let url = URL(string:"x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
         }
     }
     func close() {

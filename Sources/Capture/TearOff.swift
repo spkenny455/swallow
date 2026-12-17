@@ -377,10 +377,14 @@ private struct MiniGlyph: View {
     private func open(_ mini:TearPanel) {
         if expanded != nil { collapse(restore:false) }
         let origin = WindowTarget.foreground()
-        let resuming = mini.paused
+        // ScreenCaptureKit can drop the frame before the AX minimize poll runs.
+        let resuming = mini.paused || !mini.hasFrame
         if resuming { AXUIElementSetMessagingTimeout(mini.source.element,0.55) }
         defer { if resuming { AXUIElementSetMessagingTimeout(mini.source.element,0.18) } }
-        guard mini.source.restore() else {
+        // Restoring a minimized window can time out in AX while the Dock is
+        // still animating it. Let the existing focus check verify the result.
+        let restored = mini.source.restore()
+        guard restored || resuming else {
             if mini.source.isAvailable { notice("Couldn’t bring that window forward.") }
             return
         }

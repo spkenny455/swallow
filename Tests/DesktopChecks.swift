@@ -253,6 +253,12 @@ extension Coordinator {
                 event.flags = flags; event.post(tap:.cghidEventTap)
             }
         }
+        guard sideShortcut.listening else { print("Keyboard listener unavailable"); exit(62) }
+        key(kVK_Space,.maskAlternate)
+        guard await wait({ picker.active }) else { print("Picker did not open"); exit(63) }
+        key(kVK_Escape,[])
+        guard await wait({ !picker.active }) else { print("Escape did not dismiss picker"); exit(64) }
+        print("PASS Option-Space and Escape on live overlay")
         key(kVK_Space,.maskAlternate)
         let hit = await wait { self.picker.hovered?.element.map { CFEqual($0,button) } == true }
         guard hit, fixture.isActive else { print("Hover missed fixture button:",picker.hovered?.role ?? "none","active:",picker.active); exit(6) }

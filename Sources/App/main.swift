@@ -86,6 +86,18 @@ import UserNotifications
             NSApp.terminate(nil)
             return
         }
+    #if SWALLOW_RELEASE
+        if AccessFlow.needsInstall(Bundle.main.bundleURL) {
+            NSApp.activate()
+            let alert = NSAlert()
+            alert.messageText = "Open Swallow from Applications"
+            alert.informativeText = "Quit any older copy. Drag Swallow into Applications, eject the installer, then open Swallow from Applications to set up permissions."
+            alert.addButton(withTitle: "Quit Swallow")
+            alert.runModal()
+            NSApp.terminate(nil)
+            return
+        }
+    #endif
     #if SWALLOW_UI_TESTS
         if CommandLine.arguments.contains("--verify-swallow-rail") {
             Task { await verifySwallowRail() }
@@ -111,8 +123,26 @@ import UserNotifications
         menu.addItem(withTitle:"Accessibility…",action:#selector(windowAccess),keyEquivalent:"").target = self
         menu.addItem(withTitle:"Screen Recording…",action:#selector(screenAccess),keyEquivalent:"").target = self
         menu.addItem(.separator())
+    #if SWALLOW_RELEASE
+        updates = SwallowUpdates(menu: menu)
+        menu.addItem(.separator())
+    #endif
         menu.addItem(withTitle: "Quit Swallow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
+    #if SWALLOW_RELEASE && SWALLOW_UI_TESTS
+        if CommandLine.arguments.contains("--verify-release-menu") {
+            guard let actual = status.menu,
+                  let manual = actual.item(withTitle: "Check for Updates…"),
+                  let target = manual.target, let action = manual.action, target.responds(to: action),
+                  let automatic = actual.item(withTitle: "Automatically Check for Updates"),
+                  automatic.state == .off, let toggle = automatic.action, let owner = automatic.target,
+                  NSApp.sendAction(toggle, to: owner, from: automatic), automatic.state == .on,
+                  NSApp.sendAction(toggle, to: owner, from: automatic), automatic.state == .off
+            else { exit(42) }
+            print("PASS launched status menu, manual target, default off and both toggle directions")
+            exit(0)
+        }
+    #endif
 
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let context = Unmanaged.passUnretained(self).toOpaque()
@@ -194,7 +224,7 @@ import UserNotifications
         updateAgentTimer()
     #if !SWALLOW_UI_TESTS
         if !CommandLine.arguments.contains(where: { $0.hasPrefix("--request-") }) {
-            showSetupIfNeeded()
+            checkSetup()
         }
     #endif
     #if SWALLOW_UI_TESTS
@@ -220,28 +250,46 @@ import UserNotifications
     #endif
     }
 
-    private func showSetupIfNeeded() {
-        let defaults = UserDefaults.standard
-        guard !defaults.bool(forKey: "accessSetupShown") else { return }
-        let status = AccessStatus.current()
-        guard status.needsSetup(in: defaults) else { return }
-        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable],
-                              backing: .buffered, defer: false)
-        window.title = "Swallow"
-        window.isReleasedWhenClosed = false
-        let view = AccessSetup(status: status, accessibility: { [weak self] in
-            self?.state.enableWindowAccess()
-        }, recording: { [weak self] in
-            self?.picker.enableImage()
-        }, finish: { [weak window] in window?.close() })
-        let host = NSHostingController(rootView: view)
-        window.contentViewController = host
-        window.setContentSize(host.view.fittingSize)
-        window.center()
-        setupWindow = window
-        NSApp.activate()
-        window.makeKeyAndOrderFront(nil)
-        defaults.set(true, forKey: "accessSetupShown")
+    private let access = AccessFlow()
+    private var accessTimer: Timer?
+
+    private func checkSetup() {
+        let trusted = AXIsProcessTrusted()
+        if trusted { sideShortcut.start() }
+        let recording = CGPreflightScreenCaptureAccess()
+        var prompt: AccessStep?
+        access.refresh(accessibility: trusted, recording: recording, listener: sideShortcut.listening,
+                       hotkey: state.hotkeyOK) { prompt = $0 }
+        if access.step == .ready {
+            accessTimer?.invalidate()
+            accessTimer = nil
+            setupWindow?.close()
+            setupWindow = nil
+            return
+        }
+        if setupWindow == nil {
+            let window = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+            window.title = "Swallow"
+            window.isReleasedWhenClosed = false
+            let host = NSHostingController(rootView: AccessSetup(flow: access) { [weak self] step in
+                if step == .recording { self?.screenAccess() } else { self?.windowAccess() }
+            })
+            window.contentViewController = host
+            window.setContentSize(host.view.fittingSize)
+            window.center()
+            setupWindow = window
+            NSApp.activate()
+            window.makeKeyAndOrderFront(nil)
+            accessTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+                Task { @MainActor in self?.checkSetup() }
+            }
+        }
+        if prompt == .accessibility { state.enableWindowAccess() }
+        if prompt == .recording { picker.enableImage() }
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        if setupWindow != nil { checkSetup() }
     }
 
     private(set) var windowRefresh: Timer?
@@ -303,6 +351,14 @@ import UserNotifications
     @objc func toggle() {
         if picker.active { picker.close(); return }
         guard canvas?.visible != true else { return }
+    #if !SWALLOW_UI_TESTS
+        checkSetup()
+        if let setupWindow {
+            NSApp.activate()
+            setupWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+    #endif
         edgeRail.hide()
         dismissGuideForPicker()
         picker.start()

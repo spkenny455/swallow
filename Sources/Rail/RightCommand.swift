@@ -32,8 +32,18 @@ final class RailShortcuts {
         self.outsideClick = outsideClick
     }
 
+    var listening: Bool {
+        guard let port else { return false }
+        return CFMachPortIsValid(port) && CGEvent.tapIsEnabled(tap: port)
+    }
+
     func start() {
-        guard port == nil, AXIsProcessTrusted() else { return }
+        guard AXIsProcessTrusted() else {
+            if port != nil { stop() }
+            return
+        }
+        if listening { return }
+        if port != nil { stop() }
         let types: [CGEventType] = [.flagsChanged,.keyDown,.keyUp,.leftMouseDown,.rightMouseDown,.otherMouseDown,.scrollWheel]
         let mask = types.reduce(CGEventMask(0)) { $0 | (1 << $1.rawValue) }
         guard let tap = CGEvent.tapCreate(tap:.cgSessionEventTap,place:.headInsertEventTap,options:.defaultTap,
