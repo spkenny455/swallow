@@ -11,7 +11,7 @@ compile_check() {
         -module-cache-path "$PWD/build/module-cache" -I Sources/CZstd -Xcc "-I$prefix/include" "$prefix/lib/libzstd.a" \
         Sources/Capture/PrivateInput.swift Sources/Rail/RailMotion.swift Sources/Agents/Usage.swift \
         Sources/Agents/ClaudeUsage.swift Sources/Agents/ClaudeStatus.swift Sources/Agents/GrokStatus.swift \
-        Sources/Agents/Agents.swift Sources/Agents/Attention.swift Sources/Canvas/CanvasBook.swift \
+        Sources/Agents/Agents.swift Sources/Agents/Attention.swift Sources/Canvas/CanvasBook.swift Sources/Canvas/CanvasLayout.swift \
         Sources/Capture/ImageCrop.swift \
         "Tests/$1.swift" -o "$scratch/$1"
 }

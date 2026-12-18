@@ -176,9 +176,15 @@ import UniformTypeIdentifiers
     }
 
     // Render only the selected objects into a separate bitmap. Never sample the overlay or desktop.
+    var agentBusy:Bool {
+        editor != nil || mode != nil || (window?.firstResponder as? NSTextView)?.isFieldEditor == true
+    }
     func selectionImage() -> CGImage? {
         finishEditing()
-        let items = session.sheet.items.filter { session.selection.contains($0.id) }
+        return renderItems(session.sheet.items.filter { session.selection.contains($0.id) })
+    }
+
+    func renderItems(_ items:[CanvasItem]) -> CGImage? {
         guard !items.isEmpty else { return nil }
         let rect = items.reduce(CGRect.null) { $0.union($1.frame) }.insetBy(dx:-18,dy:-18)
         guard rect.width.isFinite, rect.height.isFinite else { return nil }
@@ -457,10 +463,13 @@ import UniformTypeIdentifiers
             if !dragged, let hit = item(at:start), !prior.contains(hit.id) { session.selection = [hit.id] }
             let selection = session.selection
             session.changeItems(record:!dragged) { items in
-                for i in items.indices where selection.contains(items[i].id) {
+                let moving=CanvasLayout.expand(selection,items)
+                for i in items.indices where moving.contains(items[i].id) {
+                    if items[i].isNode { items[i].diagram?.held=true }
                     items[i].frame.origin.x += p.x-last.x
                     items[i].frame.origin.y += p.y-last.y
                 }
+                if items.contains(where: { $0.isNode }) { CanvasLayout.refresh(&items) }
             }
         case .select:
             let rect = CGRect(x:min(start.x,p.x),y:min(start.y,p.y),width:abs(p.x-start.x),height:abs(p.y-start.y))

@@ -11,6 +11,7 @@ import UserNotifications
     let state = State(pinDefaults:.standard)
     #endif
     var setupWindow: NSWindow?
+    private var agentBridge:CanvasAccessBridge?
     #if SWALLOW_RELEASE
     private var updates: SwallowUpdates?
     #endif
@@ -126,6 +127,11 @@ import UserNotifications
         let menu = NSMenu()
         let openCanvas = menu.addItem(withTitle:"Canvas    ⌘ then C",action:#selector(toggleCanvas),keyEquivalent:"")
         openCanvas.target = self
+        agentBridge=CanvasAccessBridge(menu:menu,defaults:.standard) { [weak self] in
+            guard let self else { throw CocoaError(.userCancelled) }
+            return try self.loadCanvas()
+        }
+
         let show = menu.addItem(withTitle: "Tear Off    ⌥Space", action: #selector(toggle), keyEquivalent: "")
         show.target = self
         menu.addItem(.separator())
@@ -139,6 +145,12 @@ import UserNotifications
     #endif
         menu.addItem(withTitle: "Quit Swallow", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         status.menu = menu
+    #if SWALLOW_UI_TESTS
+        if CommandLine.arguments.contains("--verify-access-menu"), let agentBridge {
+            verifyAccessMenu(menu,agentBridge)
+            return
+        }
+    #endif
     #if SWALLOW_RELEASE && SWALLOW_UI_TESTS
         if CommandLine.arguments.contains("--verify-release-menu") {
             guard let actual = status.menu,
@@ -185,7 +197,7 @@ import UserNotifications
     #else
         let preferences = UserDefaults.standard
     #endif
-        edgeRail = EdgeRail(state:state,defaults:preferences)
+        edgeRail = EdgeRail(state:state,defaults:preferences,agentAccess:agentBridge?.access)
         edgeRail.detailsChanged = { [weak self] in
             guard let self else { return }
             if self.edgeRail.detailsVisible { self.state.refreshAgents() }
@@ -334,27 +346,31 @@ import UserNotifications
         }
     }
 
+    private func loadCanvas() throws -> SwallowCanvas {
+        if let canvas { return canvas }
+        let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
+    #if SWALLOW_UI_TESTS
+        let path = (CommandLine.arguments.contains("--verify-canvas") || CommandLine.arguments.contains("--verify-access-menu"))
+            ? FileManager.default.temporaryDirectory.appendingPathComponent("swallow-test-\(UUID())/Canvas.plist")
+            : base.appendingPathComponent("Aside/Canvas.plist")
+    #else
+        let path = base.appendingPathComponent("Aside/Canvas.plist")
+    #endif
+        let pad = try SwallowCanvas(url:path)
+        pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
+        pad.onClose = { [weak self] in self?.edgeRail.closeGuide(); self?.edgeRail.show() }
+        canvas = pad
+        return pad
+    }
+
     @objc private func toggleCanvas() {
         if canvas?.visible == true { canvas?.dismiss(); return }
         guard !picker.active,
               let screen = NSScreen.screens.first(where:{ $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main else { return }
         do {
-            if canvas == nil {
-                let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
-    #if SWALLOW_UI_TESTS
-                let path = CommandLine.arguments.contains("--verify-canvas")
-                    ? FileManager.default.temporaryDirectory.appendingPathComponent("swallow-test-\(UUID())/Canvas.plist")
-                    : base.appendingPathComponent("Aside/Canvas.plist")
-    #else
-                let path = base.appendingPathComponent("Aside/Canvas.plist")
-    #endif
-                let pad = try SwallowCanvas(url:path)
-                pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
-                pad.onClose = { [weak self] in self?.edgeRail.closeGuide(); self?.edgeRail.show() }
-                canvas = pad
-            }
+            let pad = try loadCanvas()
             edgeRail.hide()
-            canvas?.show(on:screen)
+            pad.show(on:screen)
         } catch { NSAlert(error:error).runModal() }
     }
 
@@ -421,6 +437,10 @@ if CommandLine.arguments.contains(where:{ $0.hasPrefix("--verify-") }) {
     exit(2)
 }
 #endif
+if ["canvas","--help"].contains(CommandLine.arguments.dropFirst().first ?? "") || URL(fileURLWithPath:CommandLine.arguments[0]).lastPathComponent == "swallow" {
+    let first=CommandLine.arguments.dropFirst().first
+    CanvasAccessBridge.run(Array(CommandLine.arguments.dropFirst(first == "canvas" ? 2 : 1)))
+}
 let app = NSApplication.shared
 let coordinator = MainActor.assumeIsolated { Coordinator() }
 app.delegate = coordinator

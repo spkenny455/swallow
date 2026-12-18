@@ -37,6 +37,16 @@ struct ShortcutGuide: View {
             .padding(.bottom,3)
     }
 
+    private func hint(_ title:String,_ keys:String) -> some View {
+        HStack(spacing:3) {
+            Text(title).font(.system(size:12,weight:.medium))
+            Spacer(minLength:2)
+            Text(keys).font(.system(size:11,weight:.medium,design:.rounded))
+                .padding(.horizontal,6).frame(height:19)
+                .background(.primary.opacity(0.055),in:RoundedRectangle(cornerRadius:5))
+        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
+    }
+
     private func row(_ action:GuideAction,_ title:String,_ keys:String...) -> some View {
         let active = lights.action == action || (action == .up && lights.action == .down)
         return HStack(spacing:4) {
@@ -99,10 +109,18 @@ struct ShortcutGuide: View {
             row(.bold,"Bold","⌘","B")
             row(.italic,"Italic","⌘","I")
             row(.underline,"Underline","⌘","U")
-            Text("Start a line with a marker and Space.\n-  Bullets     1  Numbering     #  Title     ##  Subtitle\nTab indents. ⇧Tab moves back. Return continues a list or leaves an empty item.")
-                .font(.system(size:12)).fixedSize(horizontal:false,vertical:true)
-            Text("Press Esc to finish typing before using E.")
-                .font(.system(size:11)).foregroundStyle(.secondary)
+            HStack(spacing:18) {
+                hint("Bullets","- Space")
+                hint("Numbers","1 Space")
+            }
+            HStack(spacing:18) {
+                hint("Title","# Space")
+                hint("Subtitle","## Space")
+            }
+            HStack(spacing:18) {
+                hint("Indent","Tab")
+                hint("Outdent","⇧ Tab")
+            }
             Divider().padding(.vertical,6)
             section("Tear Off","rectangle.on.rectangle")
             row(.tear,"Pick a pane","⌥","Space")

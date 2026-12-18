@@ -8,7 +8,7 @@ if grep -RE 'thread/queue/add|turn/start|ClaudeDelivery|SelectionChat|routeCanva
 fi
 sed -n '/^enum GuideAction/,/^}/p' Sources/Rail/ShortcutGuide.swift > build/Action.swift
 swiftc -parse-as-library -module-cache-path build/module-cache Sources/Capture/PrivateInput.swift \
-        Sources/Canvas/CanvasBook.swift Sources/Canvas/CanvasView.swift build/Action.swift \
+        Sources/Canvas/CanvasBook.swift Sources/Canvas/CanvasLayout.swift Sources/Canvas/CanvasView.swift Sources/Canvas/NoteEditor.swift build/Action.swift \
         Sources/Capture/ScreenContext.swift Sources/Capture/ImageCrop.swift Tests/evidence/CanvasPrivacy.swift -o build/canvasprivacy
 build/canvasprivacy
 swiftc -parse-as-library -module-cache-path build/module-cache Sources/App/AccessSetup.swift Tests/AccessChecks.swift -o build/access-checks

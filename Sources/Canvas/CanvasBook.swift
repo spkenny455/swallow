@@ -3,8 +3,20 @@ import Combine
 import CoreGraphics
 import Darwin
 
+// The archive keeps ordinary text for search and handoff. Only non-default
+// formatting is extra, in UTF-16 ranges like the AppKit editor.
+struct NoteRun: Codable, Equatable {
+    var start:Int
+    var length:Int
+    var size:Int
+    var bold:Bool
+    var italic:Bool
+    var underline:Bool
+}
+
 struct CanvasItem: Codable, Identifiable {
     enum Kind: String, Codable { case note, ink, picture, file, link }
+    var diagram:DiagramTag?
     var id = UUID()
     var kind: Kind
     var frame: CGRect
@@ -241,10 +253,50 @@ final class CanvasStore {
     }
     func changeItems(record:Bool = true,_ edit:(inout [CanvasItem]) -> Void) {
         if record { checkpoint() }
-        edit(&book.sheets[book.page].items)
+        let page=book.page
+        let previous=book.sheets[page].items
+        edit(&book.sheets[page].items)
+        if previous.contains(where: { $0.isNode }) {
+            CanvasLayout.repair(previous,&book.sheets[page].items)
+        }
         lastEdit = book.page
         changed()
     }
+    // A CLI operation is committed to disk before we publish the new state.
+    // Updating a different sheet leaves the person's selection and viewport alone.
+    func commitAgent(_ items:[CanvasItem],page:Int) throws {
+        var next=book
+        next.sheets[page].items=items
+        next.page=page
+        try store.flush(next,revision:UUID())
+        saves?.cancel()
+        saves=nil
+        dirty=nil
+        lastEdit=page
+        past[page,default:[]].append(book.sheets[page].items)
+        if past[page]!.count>60 { past[page]!.removeFirst() }
+        future[page]=nil
+        book.sheets[page].items=items
+        if book.page==page { selection.formIntersection(items.map(\.id)) }
+        version += 1
+        redraw()
+    }
+
+    func createAgentSheet(_ name:String) throws -> Int {
+        var next=book
+        next.sheets.append(CanvasSheet(name:name))
+        next.page=next.sheets.count-1
+        try store.flush(next,revision:UUID())
+        saves?.cancel()
+        saves=nil
+        dirty=nil
+        lastEdit=next.page
+        book.sheets=next.sheets
+        version += 1
+        redraw()
+        return next.page
+    }
+
     func pan(_ dx:CGFloat,_ dy:CGFloat) {
         guard dx != 0 || dy != 0 else { return }
         guard (sheet.origin.x+dx).isFinite, (sheet.origin.y+dy).isFinite else { return }

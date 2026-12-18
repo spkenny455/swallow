@@ -1,16 +1,5 @@
 import AppKit
 
-// The archive keeps ordinary text for search and handoff. Only non-default
-// formatting is extra, in UTF-16 ranges like the AppKit editor.
-struct NoteRun: Codable, Equatable {
-    var start:Int
-    var length:Int
-    var size:Int
-    var bold:Bool
-    var italic:Bool
-    var underline:Bool
-}
-
 @MainActor enum NoteStyle {
     typealias Attributes = [NSAttributedString.Key:Any]
     static func attributes(_ color:Int, _ scale:CGFloat, size:Int = 21,

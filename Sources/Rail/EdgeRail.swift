@@ -194,6 +194,29 @@ private final class SlotMenuItem: NSMenuItem {
     private let scroll = NSScrollView()
     private let rows = FlippedList()
     private let footer = FlippedList()
+    private weak var agentAccess:CanvasAgentAccess?
+    private var resetCopy:DispatchWorkItem?
+    private lazy var copyPrompt:RailButton = {
+        let button=RailButton("Copy agent setup prompt") { [weak self] in self?.copyAgentPrompt() }
+        button.identifier=NSUserInterfaceItemIdentifier("rail-copy-agent-prompt")
+        button.title="Copy agent setup prompt"
+        button.font = .systemFont(ofSize:12,weight:.medium)
+        button.image=NSImage(systemSymbolName:"doc.on.doc",accessibilityDescription:nil)?.withSymbolConfiguration(.init(pointSize:12,weight:.medium))
+        button.imagePosition = .imageLeading
+        button.toolTip="Paste into Codex, Claude Code or another local agent"
+        button.entered={ [weak button] in button?.mark(true) }
+        button.exited={ [weak button] in button?.mark(false) }
+        return button
+    }()
+
+    private func copyAgentPrompt() {
+        guard agentAccess?.copySetupPrompt()==true else { return }
+        copyPrompt.title="Copied · Paste into your agent"
+        resetCopy?.cancel()
+        let reset=DispatchWorkItem { [weak self] in self?.copyPrompt.title="Copy agent setup prompt" }
+        resetCopy=reset
+        DispatchQueue.main.asyncAfter(deadline:.now()+2,execute:reset)
+    }
     private let insertionLine = NSView()
     private let pairPreview = NSView()
     private var dwellTarget: String?
@@ -240,7 +263,8 @@ private final class SlotMenuItem: NSMenuItem {
     var detailsChanged: () -> Void = {}
     private(set) var detailsVisible = false
 
-    init(state:State,defaults:UserDefaults = .standard) {
+    init(state:State,defaults:UserDefaults = .standard,agentAccess:CanvasAgentAccess? = nil) {
+        self.agentAccess=agentAccess
         self.state = state
         self.defaults = defaults
         edge = defaults.string(forKey:"railEdge").flatMap(RailEdge.init) ?? .right
@@ -739,7 +763,7 @@ private final class SlotMenuItem: NSMenuItem {
         let requestHeight: CGFloat = 38
         let documentHeight = CGFloat(state.railNotifications.count) * requestHeight
         let waitingHeight = min(documentHeight, max(requestHeight, floor(area.height / (4 * requestHeight)) * requestHeight))
-        let footerHeight = budgetHeight + (state.railNotifications.isEmpty ? 0 : 22 + waitingHeight + 4)
+        let footerHeight = budgetHeight + (agentAccess == nil ? 0 : 34) + (state.railNotifications.isEmpty ? 0 : 22 + waitingHeight + 4)
             + (state.returnWindow == nil ? 0 : 29) + (state.tripNotice.isEmpty ? 0 : 20)
         let listHeight = min(pitch*CGFloat(ordered.count),max(pitch,area.height-footerHeight-42))
         let cardHeight = 32 + listHeight + footerHeight
@@ -934,6 +958,13 @@ private final class SlotMenuItem: NSMenuItem {
                 message.toolTip = state.tripNotice
                 message.frame.origin.y = y
                 footer.addSubview(message)
+            }
+            if agentAccess != nil {
+                let separator=NSBox(frame:NSRect(x:12,y:footerHeight-34,width:cardWidth-24,height:1))
+                separator.boxType = .separator
+                footer.addSubview(separator)
+                copyPrompt.frame=NSRect(x:8,y:footerHeight-31,width:cardWidth-16,height:26)
+                footer.addSubview(copyPrompt)
             }
         }
         // Keep the popover anchor in place as reports change.

@@ -101,6 +101,47 @@ import Carbon
             print("Dismiss and reopen passed")
             return
         }
+        if CommandLine.arguments.contains("--keys") {
+            DispatchQueue.main.asyncAfter(deadline:.now()+0.65) { @MainActor in
+                app.activate(ignoringOtherApps:true)
+                panel.makeKeyAndOrderFront(nil)
+                panel.makeFirstResponder(v)
+                @MainActor func press(_ chars:String,_ code:UInt16,_ flags:NSEvent.ModifierFlags = []) {
+                    for type in [NSEvent.EventType.keyDown,.keyUp] {
+                        let event=NSEvent.keyEvent(with:type,location:.zero,modifierFlags:flags,
+                           timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+                           context:nil,characters:chars,charactersIgnoringModifiers:chars,isARepeat:false,keyCode:code)!
+                        app.sendEvent(event)
+                    }
+                }
+                print("key window",panel.isKeyWindow,app.isActive)
+                press("-",27);press(" ",49);press("a",0);press("\r",36);press("b",11)
+                guard let edit=panel.firstResponder as? NSTextView else { fatalError("no text editor") }
+                print("Bullets",edit.string.debugDescription)
+                precondition(edit.string == "• a\n• b")
+                press("\r",36);press("\r",36);press("1",18);press(" ",49);press("b",11,.command);press("x",7)
+                print("Numbered",edit.string.debugDescription)
+                precondition(edit.string.hasSuffix("1. x"))
+                @MainActor func bold() -> Bool {
+                    let font=edit.textStorage!.attribute(.font,at:edit.string.utf16.count-1,effectiveRange:nil) as! NSFont
+                    return NSFontManager.shared.traits(of:font).contains(.boldFontMask)
+                }
+                precondition(bold())
+                edit.setSelectedRange(NSRange(location:edit.string.utf16.count-1,length:1))
+                press("b",11,.command)
+                precondition(!bold())
+                press("b",11,.command)
+                precondition(bold())
+                v.finishEditing()
+                try! s.flush()
+                let persisted=try! CanvasStore(url:path).read()
+                precondition(persisted.sheet.items.first?.styles?.last?.bold==true)
+                print("PASS NSApplication key events, bullets, continuation, numbering, bold before typing and with selection, persistence")
+                exit(0)
+            }
+            app.run()
+            return
+        }
         if CommandLine.arguments.contains("--format") {
             v.edit(CGPoint(x:100,y:100))
             let e = panel.firstResponder as! NSTextView
