@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.6/Swallow-0.1.6.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.7/Swallow-0.1.7.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -48,9 +48,9 @@ Open the window list to spot replies and requests for input. Jump to the convers
 
 ## Install and run
 
-[**Download Swallow 0.1.6 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.6/Swallow-0.1.6.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.6)
+[**Download Swallow 0.1.7 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.7/Swallow-0.1.7.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.7)
 
-1. Open the downloaded **Swallow-0.1.6.dmg**.
+1. Open the downloaded **Swallow-0.1.7.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
@@ -126,6 +126,22 @@ open "$HOME/Applications/Swallow.app"
 | Fixed bold title or subtitle outside lists | Type `#` or `##` then Space at the start of a line |
 | Open or close Canvas | <kbd>Left ⌘</kbd> then <kbd>C</kbd> |
 | See the full shortcut guide | <kbd>Left ⌘</kbd> then <kbd>?</kbd> |
+
+## Canvas CLI
+
+Click **Copy agent setup prompt** at the bottom of the expanded sidebar. The first time, choose **Enable and Copy**. Paste into your agent with ⌘V. Repeat the copy step for each agent. Enabling grants read and write access to all current and future sheets. All local tools running as you share the grant. An agent may send content to its provider. Turn access off from **Swallow → Agent Access…** to revoke CLI access and remove Swallow's links. This setting governs the CLI. Local processes with filesystem access may have independent access to files on your Mac.
+
+Enabling access links the bundled command at `~/.local/bin/swallow` and the [Canvas skill](Resources/swallow/SKILL.md) under `~/.agents/skills` and `~/.claude/skills`. Existing unrelated links and files are preserved. Keep Swallow running. If the agent sandbox blocks the connection, approve only the requested command. The setup check should return sheet names without opening or changing a sheet. If the shell cannot find the command, use its full path.
+
+```sh
+swallow canvas --help
+swallow canvas list
+swallow canvas read 1
+swallow canvas selection
+swallow canvas view 1 > sheet.png
+```
+
+The selection command returns selected objects. The view command renders the entire requested sheet. Use the sheet number when names are duplicated. The app reads and applies requests on the live Canvas session, with local macOS message ports. Editing an inactive sheet does not interrupt the current selection. Each apply needs a fresh revision. Undo targets only the most recent unchanged agent patch.
 
 ## Permissions and data
 
