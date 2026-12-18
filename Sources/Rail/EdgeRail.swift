@@ -256,7 +256,7 @@ private final class SlotMenuItem: NSMenuItem {
         handle.imageScaling = .scaleProportionallyUpOrDown
         handle.identifier = NSUserInterfaceItemIdentifier("swallow-bird")
         handle.setAccessibilityElement(true)
-        handle.setAccessibilityLabel("Swallow. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off. Shift-click to send context to an agent.")
+        handle.setAccessibilityLabel("Swallow. Hover or tap either Command key to show windows. Press a number to switch, or after a Command tap, hold Shift and press two numbers to split. Option-Space starts Tear Off.")
         window.surface.clipsToBounds = true
         contents.wantsLayer = true
         window.surface.addSubview(window.backdrop)

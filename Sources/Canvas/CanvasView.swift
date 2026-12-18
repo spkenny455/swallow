@@ -330,6 +330,9 @@ import UniformTypeIdentifiers
         }
     }
     func finishEditing() {
+        if (window?.firstResponder as? NSTextView)?.isFieldEditor == true {
+            window?.makeFirstResponder(self)
+        }
         guard let editor, let id = editing?.id else { return }
         updateNote()
         self.editor = nil; editing = nil

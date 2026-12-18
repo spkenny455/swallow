@@ -10,6 +10,10 @@ import Carbon
         setbuf(stdout,nil)
         let dir = URL(fileURLWithPath:CommandLine.arguments[1],isDirectory:true)
         let path = dir.appendingPathComponent("test-\(UUID()).plist")
+        if CommandLine.arguments.contains("--sheet-names") {
+            let legacy:[String:Any] = ["page":0,"sheets":[["origin":[0,0],"scale":1,"items":[]] as [String:Any]]]
+            try PropertyListSerialization.data(fromPropertyList:legacy,format:.binary,options:0).write(to:path)
+        }
         let pad = try SwallowCanvas(url:path)
         let s = pad.session, v = pad.board
         let screen = NSScreen.main!
@@ -27,6 +31,75 @@ import Carbon
         func event(_ kind:NSEvent.EventType,_ p:CGPoint,_ flags:NSEvent.ModifierFlags = [],clicks:Int = 1) -> NSEvent {
             NSEvent.mouseEvent(with:kind,location:v.convert(p,to:nil),modifierFlags:flags,timestamp:ProcessInfo.processInfo.systemUptime,
                                windowNumber:panel.windowNumber,context:nil,eventNumber:1,clickCount:clicks,pressure:1)!
+        }
+        if CommandLine.arguments.contains("--sheet-names") {
+            func title(_ root:NSView) -> NSTextField? {
+                if let field = root as? NSTextField, field.accessibilityLabel() == "Sheet name" { return field }
+                for child in root.subviews {
+                    if let field = title(child) { return field }
+                }
+                return nil
+            }
+            func typeName(_ name:String) async {
+                await wait(100)
+                guard let field = title(panel.contentView!) else { fatalError("Missing sheet name") }
+                precondition(field.stringValue == s.sheetName)
+                let point = v.convert(CGPoint(x:field.bounds.midX,y:field.bounds.midY),from:field)
+                panel.sendEvent(event(.leftMouseDown,point))
+                panel.sendEvent(event(.leftMouseUp,point))
+                await wait(50)
+                guard let editor = field.currentEditor() as? NSTextView else { fatalError("Click failed") }
+                precondition(editor.selectedRange().length == (s.sheetName as NSString).length)
+                editor.insertText(name,replacementRange:NSRange(location:NSNotFound,length:0))
+            }
+            func key(_ text:String,_ code:UInt16,_ flags:NSEvent.ModifierFlags = []) {
+                let e = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,
+                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+                    context:nil,characters:text,charactersIgnoringModifiers:text,isARepeat:false,keyCode:code)!
+                if flags.contains(.command) { precondition(panel.performKeyEquivalent(with:e)) } else { panel.sendEvent(e) }
+            }
+            print("Loaded legacy archive")
+            precondition(s.sheetName == "Sheet 1")
+            await typeName("  Launch notes  ")
+            key("\r",36)
+            precondition(s.sheetName == "Launch notes" && panel.firstResponder === v)
+            print("Click, select, Return passed")
+            await typeName("Cancel me")
+            key("\u{1b}",53)
+            precondition(s.sheetName == "Launch notes" && pad.visible)
+            await typeName("   ")
+            key("\r",36)
+            precondition(s.sheetName == "Launch notes")
+            print("Escape and blank passed")
+            await typeName("Ideas 💡")
+            let blank = CGPoint(x:300,y:300)
+            panel.sendEvent(event(.leftMouseDown,blank))
+            panel.sendEvent(event(.leftMouseUp,blank))
+            precondition(s.sheetName == "Ideas 💡")
+            s.addSheet()
+            precondition(s.sheetName == "Sheet 2")
+            await typeName("Second")
+            key("a",0,.command)
+            guard let edit = panel.firstResponder as? NSTextView else { fatalError("Lost focus") }
+            precondition(edit.selectedRange().length == 6)
+            edit.insertText("Planning",replacementRange:NSRange(location:NSNotFound,length:0))
+            v.changePage(-1)
+            precondition(s.sheetName == "Ideas 💡")
+            await wait(800)
+            let saved = try CanvasStore(url:path).read()
+            precondition(saved.page == 1 && saved.sheets.map(\.name) == ["Ideas 💡","Planning"])
+            print("Click away, Command-A, navigation and autosave passed")
+            let longName = String(repeating:"Review ",count:20) + "notes"
+            await typeName(longName)
+            key("\r",36)
+            precondition(s.sheetName == longName)
+            await typeName("Review")
+            pad.dismiss()
+            await wait()
+            let reopened = try CanvasSession(store:CanvasStore(url:path))
+            precondition(!pad.visible && reopened.sheetName == "Review" && reopened.book.sheets[1].name == "Planning")
+            print("Dismiss and reopen passed")
+            return
         }
         func drag(_ a:CGPoint,_ b:CGPoint,_ flags:NSEvent.ModifierFlags = []) {
             v.mouseDown(with:event(.leftMouseDown,a,flags))

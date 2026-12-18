@@ -51,6 +51,7 @@ struct CanvasItem: Codable, Identifiable {
 }
 
 struct CanvasSheet: Codable {
+    var name: String?
     var items = [CanvasItem]()
     var origin = CGPoint.zero
     var scale: CGFloat = 1
@@ -214,6 +215,16 @@ final class CanvasStore {
         lastEdit = i
         changed()
     }
+    var sheetName:String { sheet.name ?? "Sheet \(book.page+1)" }
+
+    func renameSheet(_ text:String) {
+        let name = text.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard !name.isEmpty, name != sheetName else { return }
+        book.sheets[book.page].name = name
+        lastEdit = book.page
+        changed()
+    }
+
     func switchSheet(_ page:Int) {
         guard book.sheets.indices.contains(page), book.page != page else { return }
         book.page = page

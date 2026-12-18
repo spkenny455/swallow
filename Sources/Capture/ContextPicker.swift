@@ -96,7 +96,7 @@ private final class PickSurface: NSView {
             surface.choose = { [weak self] point,crop in self?.pickLive(point,crop:crop) }
             let hint = "Click to tear off   ·   Drag to crop   ·   Esc to cancel"
             let guide = NSHostingView(rootView:HStack(spacing:8) {
-                Image(nsImage:NSImage(named:"SwallowMenu") ?? NSImage()).resizable().frame(width:17,height:17)
+                Image(nsImage:NSImage(named:"SwallowMark") ?? NSImage()).resizable().frame(width:17,height:17)
                 Text(hint).font(.system(size:12,weight:.medium))
             }.padding(.horizontal,14).padding(.vertical,8).glass(18))
             let size = guide.fittingSize

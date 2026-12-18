@@ -20,13 +20,22 @@ import UserNotifications
     var edgeRail: EdgeRail!
     private var edgeObservers = Set<AnyCancellable>()
     private var status: NSStatusItem!
-    lazy var menuMark: NSImage? = {
-        guard let image = NSImage(named:"SwallowMenu")?.copy() as? NSImage else { return nil }
+    lazy var menuMark = menuIcon("SwallowMenu")
+    private lazy var unreadMark = menuIcon("SwallowMark")
+
+    private func menuIcon(_ name:String) -> NSImage? {
+        guard let image = NSImage(named:name)?.copy() as? NSImage else { return nil }
         image.size = NSSize(width:19,height:19)
         image.isTemplate = true
         image.accessibilityDescription = "Swallow"
         return image
-    }()
+    }
+
+    private func showUnread(_ count:Int) {
+        status.button?.image = count == 0 ? menuMark : unreadMark
+        status.button?.setAccessibilityLabel(count == 0 ? "Swallow" : (count == 1 ? "Swallow, 1 notification" : "Swallow, \(count) notifications"))
+    }
+
     private var hotkey: EventHotKeyRef?
     private var agentRefresh: Timer?
     lazy var sideShortcut = RailShortcuts(
@@ -167,7 +176,7 @@ import UserNotifications
         state.hotkeyOK = RegisterEventHotKey(UInt32(kVK_Space), UInt32(optionKey), id, GetApplicationEventTarget(), 0, &hotkey) == noErr
 
         state.updateBadge = { [weak self] count in
-            self?.status.button?.image = count == 0 ? self?.menuMark : NSImage(systemSymbolName:"bell.badge",accessibilityDescription:"\(count) notifications")
+            self?.showUnread(count)
         }
         UNUserNotificationCenter.current().delegate = self
     #if SWALLOW_UI_TESTS

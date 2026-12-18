@@ -5,11 +5,41 @@ private final class CanvasPanel:NSPanel {
     override var canBecomeKey:Bool { true }
     override var canBecomeMain:Bool { false }
     override func resignKey() {
+        finishTitle()
         board?.resetGestures()
         super.resignKey()
     }
     weak var board: CanvasView?
+    private var titleEditor:NSTextView? {
+        guard let editor = firstResponder as? NSTextView, editor.isFieldEditor else { return nil }
+        return editor
+    }
+    private func finishTitle() {
+        if titleEditor != nil { makeFirstResponder(board) }
+    }
+    override func sendEvent(_ event:NSEvent) {
+        if event.type == .leftMouseDown, let editor = titleEditor,
+           !editor.bounds.contains(editor.convert(event.locationInWindow,from:nil)) {
+            finishTitle()
+        }
+        super.sendEvent(event)
+    }
     override func performKeyEquivalent(with event:NSEvent) -> Bool {
+        if let editor = titleEditor {
+            guard event.modifierFlags.contains(.command) else { return super.performKeyEquivalent(with:event) }
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "a": editor.selectAll(nil)
+            case "x": editor.cut(nil)
+            case "c": editor.copy(nil)
+            case "v": editor.pasteAsPlainText(nil)
+            case "z":
+                if event.modifierFlags.contains(.shift) { editor.undoManager?.redo() }
+                else { editor.undoManager?.undo() }
+            case "[","]","n": finishTitle(); return board?.shortcut(event) == true
+            default: return super.performKeyEquivalent(with:event)
+            }
+            return true
+        }
         if board?.shortcut(event) == true { return true }
         return super.performKeyEquivalent(with:event)
     }
@@ -62,13 +92,60 @@ private struct CanvasTools:View {
     }
 }
 
+private final class SheetTitleField:NSTextField, NSTextFieldDelegate {
+    weak var board:CanvasView?
+    override func mouseDown(with event:NSEvent) {
+        board?.finishEditing()
+        selectText(nil)
+        currentEditor()?.selectAll(nil)
+    }
+
+    func control(_ control:NSControl, textView:NSTextView, doCommandBy command:Selector) -> Bool {
+        if command == #selector(cancelOperation(_:)) {
+            abortEditing()
+            stringValue = board?.session.sheetName ?? ""
+        } else if command != #selector(insertNewline(_:)) { return false }
+        window?.makeFirstResponder(board)
+        return true
+    }
+
+    func controlTextDidEndEditing(_ notification:Notification) {
+        guard let board else { return }
+        board.session.renameSheet(stringValue)
+        stringValue = board.session.sheetName
+    }
+}
+
+private struct SheetTitle:NSViewRepresentable {
+    let board:CanvasView
+    let name:String
+    func makeNSView(context:Context) -> SheetTitleField {
+        let field = SheetTitleField()
+        field.board = board
+        field.delegate = field
+        field.font = .monospacedDigitSystemFont(ofSize:14,weight:.semibold)
+        field.isBordered = false
+        field.drawsBackground = false
+        field.usesSingleLineMode = true
+        field.lineBreakMode = .byTruncatingTail
+        field.alignment = .center
+        field.setAccessibilityLabel("Sheet name")
+        return field
+    }
+    func updateNSView(_ field:SheetTitleField,context:Context) {
+        if field.currentEditor() == nil { field.stringValue = name }
+    }
+}
+
 private struct CanvasPages:View {
     @ObservedObject var s:CanvasSession
     let view:CanvasView
     var body:some View {
         HStack(spacing:2) {
             CanvasControl(symbol:"chevron.left",hint:"Previous sheet  ⌘[") { view.changePage(-1) }.disabled(s.book.page == 0)
-            Text("Sheet \(s.book.page+1)").font(.system(size:14,weight:.semibold)).monospacedDigit().padding(.horizontal,5)
+            Text(verbatim:s.sheetName).font(.system(size:14,weight:.semibold)).monospacedDigit()
+                .lineLimit(1).padding(.horizontal,5).frame(minWidth:62,maxWidth:220).hidden()
+                .overlay(SheetTitle(board:view,name:s.sheetName)).help("Rename sheet")
             CanvasControl(symbol:"chevron.right",hint:"Next sheet  ⌘]") { view.changePage(1) }.disabled(s.book.page+1 == s.book.sheets.count)
             Divider().frame(height:17)
             CanvasControl(symbol:"plus",hint:"New sheet  ⌘N") { view.finishEditing(); s.addSheet() }
