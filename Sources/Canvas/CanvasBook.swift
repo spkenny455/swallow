@@ -276,6 +276,19 @@ final class CanvasStore {
             } else if self.saves == nil { self.saveLatest() }
         }
     }
+    // Keep the panel available if the save fails or editing continues.
+    func saveForClose(_ completion: @escaping () -> Void) {
+        saves?.cancel()
+        saves = nil
+        guard let revision = dirty else { completion(); return }
+        store.save(snapshot, revision:revision) { [weak self] error in
+            guard let self, self.dirty == revision || self.dirty == nil else { return }
+            if let error { self.message = "Couldn’t save. " + error.localizedDescription; return }
+            self.dirty = nil
+            completion()
+        }
+    }
+
     func flush() throws {
         saves?.cancel()
         saves = nil

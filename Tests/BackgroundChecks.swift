@@ -273,9 +273,22 @@ import CoreGraphics
         precondition(!session.canUndo && session.sheet.items.first?.text == "4")
         session.changeItems { $0[0].text = "Retried" }
         precondition(!session.canRedo)
+        var closed = false
+        session.saveForClose { closed = true }
+        session.changeItems { $0[0].text = "Newer edit" }
+        try await Task.sleep(nanoseconds:100_000_000)
+        precondition(!closed)
+        await withCheckedContinuation { done in session.saveForClose { done.resume() } }
+        let latest = try store.read()
+        precondition(latest.sheet.items.first?.text == "Newer edit")
+        session.changeItems { $0[0].text = "Retried" }
         // Force a failed write without permission changes. The next flush must retry.
         try FileManager.default.removeItem(at:url)
         try FileManager.default.createDirectory(at:url,withIntermediateDirectories:false)
+        session.message = ""
+        session.saveForClose { closed = true }
+        for _ in 0..<100 where session.message.isEmpty { try await Task.sleep(nanoseconds:10_000_000) }
+        precondition(!closed && !session.message.isEmpty)
         do { try session.flush(); preconditionFailure("Saving over a directory succeeded") } catch {}
         try FileManager.default.removeItem(at:url)
         try session.flush()

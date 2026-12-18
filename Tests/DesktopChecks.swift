@@ -365,7 +365,11 @@ extension Coordinator {
 
     func verifyPinActions() async {
         setbuf(stdout,nil)
-        guard AXIsProcessTrusted(), let fixture = NSRunningApplication.runningApplications(withBundleIdentifier:"local.siderail.windowfixture").first else { exit(2) }
+        let fixtures = NSRunningApplication.runningApplications(withBundleIdentifier:"local.siderail.windowfixture")
+        guard AXIsProcessTrusted(), fixtures.count == 1, let fixture = fixtures.first else {
+            print("Pin tests require Accessibility and exactly one fixture, found",fixtures.count)
+            exit(2)
+        }
         state.pins = [:]
         state.refresh()
         while state.scanningWindows { try? await Task.sleep(nanoseconds:40_000_000) }
@@ -525,6 +529,105 @@ extension Coordinator {
         func tapLeft() {
             modifier(kVK_Command,.maskCommand)
             modifier(kVK_Command,[])
+        }
+        if direct {
+            var misses = 0
+            let left = CGEventFlags.maskCommand.union(CGEventFlags(rawValue:0x08))
+            func digit(_ down: Bool, flags: CGEventFlags = []) -> Bool {
+                let event = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(kVK_ANSI_1),keyDown:down)!
+                event.flags = flags
+                return sideShortcut.handle(event.type,event)
+            }
+            modifier(kVK_Command,left)
+            precondition(!digit(true,flags:left) && !digit(false,flags:left))
+            modifier(kVK_Command,[])
+            modifier(kVK_Command,left)
+            let activeScroll = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:2,wheel2:0,wheel3:0)!
+            precondition(!sideShortcut.handle(.scrollWheel,activeScroll))
+            modifier(kVK_Command,[])
+            precondition(!digit(true) && !digit(false), "Active Command-scroll must not arm a switch")
+            for code in [kVK_Command,kVK_RightCommand] {
+                let flags = code == kVK_Command ? left : right
+                for releaseCommandFirst in [true,false] {
+                    modifier(code,flags)
+                    for down in [true,false] {
+                        if !down && releaseCommandFirst { modifier(code,[]) }
+                        let b = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(kVK_ANSI_B),keyDown:down)!
+                        b.flags = !down && releaseCommandFirst ? [] : flags
+                        precondition(!sideShortcut.handle(b.type,b), "Bold must pass through")
+                    }
+                    if !releaseCommandFirst { modifier(code,[]) }
+                    precondition(!digit(true) && !digit(false), "Bold must not arm a switch")
+                }
+                for prior in [nil, kVK_ANSI_A, kVK_ANSI_2] {
+                    if !focused(beta) { beta.run() }
+                    for _ in 0..<100 where !focused(beta) { try? await Task.sleep(nanoseconds:5_000_000) }
+                    precondition(focused(beta))
+                    if let prior {
+                        let priorDown = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(prior),keyDown:true)!
+                        priorDown.flags = []
+                        precondition(!sideShortcut.handle(.keyDown,priorDown))
+                    }
+                    modifier(code,flags)
+                    if let prior {
+                        let priorUp = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(prior),keyDown:false)!
+                        priorUp.flags = flags
+                        precondition(!sideShortcut.handle(.keyUp,priorUp))
+                    }
+                    modifier(code,[])
+                    precondition(digit(true) && digit(false))
+                    for _ in 0..<100 where !focused(alpha) { try? await Task.sleep(nanoseconds:5_000_000) }
+                    precondition(focused(alpha) && !edgeRail.detailsVisible)
+                }
+            }
+            print("PASS Bold pass-through, both release orders, both Command keys, letter and digit rollover")
+            for momentum in [false,true] {
+                for gap in [0,1,5,15,40] {
+                    if !focused(beta) { beta.run() }
+                    for _ in 0..<100 where !focused(beta) { try? await Task.sleep(nanoseconds:5_000_000) }
+                    guard focused(beta), !edgeRail.detailsVisible else { exit(18) }
+                    modifier(kVK_Command,left)
+                    if momentum {
+                        let scroll = CGEvent(scrollWheelEvent2Source:nil,units:.pixel,wheelCount:1,wheel1:2,wheel2:0,wheel3:0)!
+                        scroll.setIntegerValueField(.scrollWheelEventMomentumPhase,value:2)
+                        precondition(!sideShortcut.handle(.scrollWheel,scroll))
+                    }
+                    modifier(kVK_Command,[])
+                    if gap > 0 { try? await Task.sleep(nanoseconds: UInt64(gap)*1_000_000) }
+                    let drawn = edgeRail.detailsVisible
+                    let start = ProcessInfo.processInfo.systemUptime
+                    let handled = digit(true)
+                    let released = digit(false)
+                    for _ in 0..<200 where handled && !focused(alpha) { try? await Task.sleep(nanoseconds:2_000_000) }
+                    let success = handled && released && fixture.isActive && focused(alpha) && !edgeRail.detailsVisible
+                    print(success ? "PASS" : "FAIL","momentum",momentum,"gap",gap,"expanded before digit",drawn,"digit to focus ms",Int(1000*(ProcessInfo.processInfo.systemUptime-start)))
+                    if !success { misses += 1 }
+                    try? await Task.sleep(nanoseconds:60_000_000)
+                }
+            }
+            guard misses == 0 else { exit(20) }
+            if CommandLine.arguments.contains("--quick-switch") {
+                // Only stall the disposable fixture instance created for this test.
+                guard let pid = CommandLine.arguments.last.flatMap({pid_t($0)}),
+                      pid == fixture.processIdentifier else { exit(21) }
+                let known = WindowTarget.list(for:pid)
+                precondition(!known.isEmpty)
+                beta.run()
+                for _ in 0..<100 where !focused(beta) { try? await Task.sleep(nanoseconds:5_000_000) }
+                precondition(focused(beta))
+                let start = ProcessInfo.processInfo.systemUptime
+                precondition(kill(pid,SIGSTOP) == 0)
+                DispatchQueue.global().asyncAfter(deadline:.now()+0.85) { kill(pid,SIGCONT) }
+                alpha.run()
+                let scan = Task.detached { WindowTarget.list(for:pid,known:known) }
+                try? await Task.sleep(nanoseconds:50_000_000)
+                let elapsed = ProcessInfo.processInfo.systemUptime-start
+                let retained = await scan.value
+                try? await Task.sleep(nanoseconds:750_000_000)
+                precondition(elapsed < 0.25 && retained == known && focused(alpha))
+                print("PASS responsive main loop, retained busy windows, recovered switch")
+                exit(0)
+            }
         }
         if !timingOnly {
             let left = CGEventFlags.maskCommand.union(CGEventFlags(rawValue:0x08))

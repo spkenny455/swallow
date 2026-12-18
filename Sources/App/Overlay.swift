@@ -246,15 +246,44 @@ struct Entry: Identifiable {
     private var ownerScans: [pid_t:Task<Void,Never>] = [:]
     private var revisions: [pid_t:Int] = [:]
     private var observedApps: [NSRunningApplication] = []
+    private var focusRequest: Task<Void,Never>?
+    func cancelPendingSwitch() {
+        focusRequest?.cancel()
+        focusRequest = nil
+    }
+
     private var currentID: String?
     private var previousID: String?
+
+    private var focusObservation: Task<Void,Never>?
+
+    // AX notifications and background scans must not wait on the front app
+    // inside the same run loop that passes normal keyboard input through.
+    func observeFocus(in app:NSRunningApplication? = NSWorkspace.shared.frontmostApplication) {
+        guard let app, app.isActive, observers[app.processIdentifier] != nil else { return }
+        focusObservation?.cancel()
+        let pid = app.processIdentifier
+        focusObservation = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let element = await Task.detached(priority:.userInitiated) {
+                WindowTarget.focusedElement(pid:pid)
+            }.value
+            guard !Task.isCancelled, app.isActive, let element else { return }
+            _ = self?.rememberFocus(element)
+        }
+    }
 
     // Keep actual window identities, independent of title changes and pin order.
     @discardableResult
     func recordFocus(in app:NSRunningApplication? = NSWorkspace.shared.frontmostApplication) -> Entry? {
         guard let app, app.isActive, observers[app.processIdentifier] != nil,
-              let element = WindowTarget.focusedElement(in:app),
-              let focused = windows.first(where:{ $0.element.map { CFEqual($0,element) } == true }) else { return nil }
+              let element = WindowTarget.focusedElement(in:app) else { return nil }
+        focusObservation?.cancel()
+        return rememberFocus(element)
+    }
+
+    private func rememberFocus(_ element: AXUIElement) -> Entry? {
+        guard let focused = windows.first(where:{ $0.element.map { CFEqual($0,element) } == true }) else { return nil }
         if currentID != focused.id {
             previousID = currentID
             currentID = focused.id
@@ -311,7 +340,7 @@ struct Entry: Identifiable {
 
     private func windowCreated(_ pid:pid_t) {
         guard let app = observedApps.first(where:{ $0.processIdentifier == pid }) else { return }
-        recordFocus(in:app)
+        observeFocus(in:app)
         ownerScans[pid]?.cancel()
         let known = knownWindows.filter { $0.owner == pid }
         let name = app.localizedName ?? ""
@@ -346,12 +375,18 @@ struct Entry: Identifiable {
         let known = knownWindows
         windowScan = Task { [weak self] in
             let scan = Task.detached(priority: background ? .utility : .userInitiated) {
-                var targets: [WindowTarget] = []
-                for (pid,name) in owners {
-                    guard !Task.isCancelled else { break }
-                    targets += WindowTarget.list(for: pid, appName:name, known:known)
+                await withTaskGroup(of: (Int,[WindowTarget]).self) { group in
+                    for (index,owner) in owners.enumerated() {
+                        group.addTask {
+                            guard !Task.isCancelled else { return (index,[]) }
+                            return (index,WindowTarget.list(for:owner.0,appName:owner.1,known:known))
+                        }
+                    }
+                    // Completion order must never renumber the rail.
+                    var lists = Array(repeating:[WindowTarget](),count:owners.count)
+                    for await (index,windows) in group { lists[index] = windows }
+                    return lists.flatMap { $0 }
                 }
-                return targets
             }
             let targets = await withTaskCancellationHandler(operation: { await scan.value }, onCancel: { scan.cancel() })
             guard let self, !Task.isCancelled else { return }
@@ -362,11 +397,65 @@ struct Entry: Identifiable {
         }
     }
 
+    // AX round trips can wait hundreds of milliseconds. A slow destination
+    // must not stall normal typing or win over a newer switch.
+    private func raise(_ target:WindowTarget, owner:NSRunningApplication, id:String) {
+        cancelPendingSwitch()
+        let origin = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        func activate() {
+            guard !owner.isActive else { return }
+            NSApp.yieldActivation(to:owner)
+            owner.unhide()
+            owner.activate(options:[])
+        }
+        let pin = livePins.first { CFEqual($0.value,target.element) }?.key
+        func unavailable(_ missing:Bool) {
+            if (owner.isTerminated || missing), let key = pin ?? numbered.first(where:{ $0.entry.id == id })?.pinKey {
+                pendingPin = key
+            } else {
+                reportWindowError("This window is unavailable.")
+            }
+            refresh()
+        }
+        // Split placement and restoration require ordered, synchronous raises.
+        if splitFrames[target.element] != nil {
+            guard !owner.isTerminated && target.prepare() else {
+                unavailable(!target.isAvailable)
+                return
+            }
+            activate()
+            if !target.menuItem { AXUIElementPerformAction(target.element,kAXRaiseAction as CFString) }
+            return
+        }
+        focusRequest = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let work = Task.detached(priority:.userInitiated) {
+                await target.prepareSwitch()
+            }
+            let (prepared,missing) = await withTaskCancellationHandler(operation:{ await work.value },onCancel:{ work.cancel() })
+            guard let self, !Task.isCancelled else { return }
+            defer { if !Task.isCancelled { self.focusRequest = nil } }
+            let current = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            guard current == origin || current == target.owner else { return }
+            guard prepared && !owner.isTerminated else {
+                unavailable(missing)
+                return
+            }
+            activate()
+            if !target.menuItem && origin != target.owner {
+                let raise = Task.detached(priority:.userInitiated) {
+                    if !Task.isCancelled { _ = AXUIElementPerformAction(target.element,kAXRaiseAction as CFString) }
+                }
+                await withTaskCancellationHandler(operation:{ await raise.value },onCancel:{ raise.cancel() })
+            }
+        }
+    }
+
     private func publishWindows(_ targets:[WindowTarget],running:[NSRunningApplication]) {
         // Preserve the existing actions only when their exact AX identities,
         // titles and documents still match. Pins and focus can change separately.
         if targets == knownWindows && windows.count == targets.count {
-            recordFocus()
+            observeFocus()
             refreshPinIdentities()
             pruneSplitFrames()
             return
@@ -386,27 +475,13 @@ struct Entry: Identifiable {
                 ownerIcons[target.owner] = owner.icon ?? owner.bundleURL.map { NSWorkspace.shared.icon(forFile:$0.path) }
             }
             return Entry(id: id, name: target.title, detail: owner.localizedName ?? "Window", symbol: "macwindow", icon: ownerIcons[target.owner], pin: owner.bundleIdentifier.map { Pin(bundle: $0, appName: owner.localizedName ?? "App", title: target.rawTitle, document: target.document, appPath:owner.bundleURL?.path) }, element: target.element) { [weak self] in
-                guard !owner.isTerminated && target.prepare() else {
-                    if let self, (owner.isTerminated || !target.isAvailable),
-                       let key = self.numbered.first(where:{ $0.entry.id == id })?.pinKey {
-                        self.pendingPin = key
-                        self.refresh()
-                    } else {
-                        self?.refresh()
-                        self?.reportWindowError("This window is unavailable.")
-                    }
-                    return
-                }
-                NSApp.yieldActivation(to: owner)
-                owner.unhide()
-                owner.activate(options: [])
-                if !target.menuItem { AXUIElementPerformAction(target.element, kAXRaiseAction as CFString) }
+                self?.raise(target, owner:owner, id:id)
             }
         }
         windows = entries.enumerated().sorted { a,b in
             (priorOrder[a.element.id] ?? priorOrder.count + a.offset) < (priorOrder[b.element.id] ?? priorOrder.count + b.offset)
         }.map(\.element)
-        recordFocus()
+        observeFocus()
         pruneSplitFrames()
         refreshPinIdentities()
     }

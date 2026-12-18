@@ -181,11 +181,13 @@ private struct CanvasMessage:View {
     }
     func dismiss() {
         board.finishEditing()
-        do { try session.flush() }
-        catch { session.message = "Couldn’t save. " + error.localizedDescription; return }
-        panel.orderOut(nil)
-        board.releaseImages()
-        previous?.activate(options:[])
-        onClose()
+        let version = session.version
+        session.saveForClose { [weak self] in
+            guard let self, self.visible, self.session.version == version else { return }
+            self.panel.orderOut(nil)
+            self.board.releaseImages()
+            if NSApp.isActive { self.previous?.activate(options:[]) }
+            self.onClose()
+        }
     }
 }

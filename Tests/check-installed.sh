@@ -27,6 +27,8 @@ swiftc Tests/WindowFixture.swift -module-cache-path "$scratch/modules" -o "$fixt
 codesign --force --sign - "$fixture"
 if [ "${1:-}" = "--tear-test" ]; then
     open -n "$fixture" --args --ready "$scratch/ready" --tear-test
+elif [ "${1:-}" = "--quick-switch" ] || [ "${1:-}" = "--pin-actions" ]; then
+    open -n "$fixture" --args --ready "$scratch/ready" --focus-fixture
 else
     open -n "$fixture" --args --ready "$scratch/ready"
 fi
@@ -53,6 +55,12 @@ if [ "${1:-}" = "--waiting-trip" ]; then
     open -g -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-pin-actions --waiting-trip "${2:-}"
     cat "$scratch/results" "$scratch/errors"
     grep -q 'Verified exact window return' "$scratch/results"
+    exit
+fi
+if [ "${1:-}" = "--quick-switch" ]; then
+    open -g -n -W --stdout "$scratch/results" --stderr "$scratch/errors" "$app" --args --verify-pin-actions --quick-switch --direct "$fixture_pid"
+    cat "$scratch/results" "$scratch/errors"
+    grep -q 'PASS responsive main loop' "$scratch/results"
     exit
 fi
 if [ "${1:-}" = "--split-timing" ]; then

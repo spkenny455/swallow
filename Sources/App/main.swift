@@ -34,10 +34,10 @@ import UserNotifications
             guard let self else { return }
             guard self.canvas?.visible != true else { return }
             self.edgeRail?.guide?.lights.flash(.rail)
-            if code == kVK_Command {
-                guard !self.picker.active else { return }
+            if !self.picker.active {
+                // Both Command keys must arm digits before the next event.
                 self.edgeRail?.toggleFromKeyboard()
-            } else {
+            } else if code == kVK_RightCommand {
                 DispatchQueue.main.async { [weak self] in
                     self?.picker.close()
                     self?.edgeRail?.toggleFromKeyboard()
@@ -80,6 +80,7 @@ import UserNotifications
     )
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        sideShortcut.onNewInput = { [weak self] in self?.state.cancelPendingSwitch() }
         if CommandLine.arguments.contains("--access-report") {
             print("Accessibility trust: " + String(AXIsProcessTrusted()))
             print("Screen capture access: " + String(CGPreflightScreenCaptureAccess()))
@@ -201,7 +202,7 @@ import UserNotifications
                 if let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
                    app.activationPolicy == .regular {
                     self?.state.lastWorkingApp = app
-                    self?.state.recordFocus(in:app)
+                    self?.state.observeFocus(in:app)
                 }
             }.store(in:&edgeObservers)
         NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didActivateApplicationNotification)

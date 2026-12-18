@@ -589,8 +589,14 @@ private final class SlotMenuItem: NSMenuItem {
             toggleFromKeyboard()
             return true
         }
-        finishKeyboardSelection()
-        DispatchQueue.main.async { [state] in state.open(destination) }
+        // Disarm the queued reveal now. Focus the selected window before
+        // doing any collapse layout, outside the keyboard event callback.
+        keyboardOpened = false
+        awaitingPointerEntry = false
+        DispatchQueue.main.async { [self] in
+            state.open(destination)
+            if !keyboardOpened { finishKeyboardSelection() }
+        }
         return true
     }
 

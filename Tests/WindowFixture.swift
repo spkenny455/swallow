@@ -100,6 +100,10 @@ bar.addItem(heading)
 app.mainMenu = bar
 DispatchQueue.main.asyncAfter(deadline:.now()+0.5) {
     if let i = CommandLine.arguments.firstIndex(of:"--ready"), i+1 < CommandLine.arguments.count {
+        if CommandLine.arguments.contains("--focus-fixture") {
+            app.activate(ignoringOtherApps:true)
+            windows.last?.makeKeyAndOrderFront(nil)
+        }
         try? String(getpid()).write(toFile:CommandLine.arguments[i+1],atomically:true,encoding:.utf8)
     }
 }

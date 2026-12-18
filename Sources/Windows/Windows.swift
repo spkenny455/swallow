@@ -18,8 +18,16 @@ struct WindowTarget: Equatable {
     // AX crosses process boundaries. Ask once per group and fall back for
     // providers which implement only the single-attribute API.
     static func attributes(_ keys:[String],of element:AXUIElement) -> [CFTypeRef?] {
+        batch(keys, of:element) ?? Array(repeating:nil,count:keys.count)
+    }
+
+    // A timeout is not evidence that the app closed its windows. Retrying
+    // every attribute individually would multiply the same timeout.
+    private static func batch(_ keys:[String],of element:AXUIElement) -> [CFTypeRef?]? {
         var result: CFArray?
-        if AXUIElementCopyMultipleAttributeValues(element,keys as CFArray,[],&result) == .success,
+        let status = AXUIElementCopyMultipleAttributeValues(element,keys as CFArray,[],&result)
+        if status == .cannotComplete { return nil }
+        if status == .success,
            let values = result as? [AnyObject], values.count == keys.count { return values }
         return keys.map { attribute($0,of:element) }
     }
@@ -65,7 +73,8 @@ struct WindowTarget: Equatable {
     static func list(for owner: pid_t, appName: String = "", known: [WindowTarget] = []) -> [Self] {
         let application = AXUIElementCreateApplication(owner)
         AXUIElementSetMessagingTimeout(application, 0.3)
-        let values = attributes([kAXWindowsAttribute,kAXChildrenAttribute,kAXMainWindowAttribute,kAXFocusedWindowAttribute],of:application)
+        guard let values = batch([kAXWindowsAttribute,kAXChildrenAttribute,kAXMainWindowAttribute,kAXFocusedWindowAttribute],of:application)
+        else { return known.filter { $0.owner == owner } }
         var windows = values[0] as? [AXUIElement] ?? []
         // Some apps publish secondary windows only through the application’s
         // children or its main/focused window attributes.
@@ -85,10 +94,12 @@ struct WindowTarget: Equatable {
             if attribute(kAXRoleAttribute,of:old.element) as? String == kAXWindowRole { windows.append(old.element) }
         }
         var counts: [String: Int] = [:]
+        var timedOut = false
         var targets: [Self] = windows.compactMap { window in
-            guard !Task.isCancelled else { return nil }
+            guard !timedOut, !Task.isCancelled else { return nil }
             AXUIElementSetMessagingTimeout(window, 0.3)
-            let fields = attributes([kAXRoleAttribute,kAXTitleAttribute,kAXSubroleAttribute,kAXDocumentAttribute],of:window)
+            guard let fields = batch([kAXRoleAttribute,kAXTitleAttribute,kAXSubroleAttribute,kAXDocumentAttribute],of:window)
+            else { timedOut = true; return nil }
             guard fields[0] as? String == kAXWindowRole else { return nil }
             let raw = (fields[1] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let subrole = fields[2] as? String
@@ -102,6 +113,10 @@ struct WindowTarget: Equatable {
             counts[name, default: 0] += 1
             let count = counts[name, default: 1]
             return Self(owner: owner, element: window, title: count == 1 ? name : "\(name) (\(count))", rawTitle: resolved ?? raw, document: document, menuItem:false)
+        }
+        if timedOut {
+            let previous = known.filter { $0.owner == owner }
+            return previous.isEmpty ? targets : previous
         }
         guard !targets.isEmpty, !Task.isCancelled,
               let bar = attribute(kAXMenuBarAttribute,of:application), CFGetTypeID(bar) == AXUIElementGetTypeID(),
@@ -138,7 +153,11 @@ struct WindowTarget: Equatable {
     @MainActor static func focusedElement(in application:NSRunningApplication?) -> AXUIElement? {
         guard let app = application, app.activationPolicy == .regular,
               app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return nil }
-        let owner = AXUIElementCreateApplication(app.processIdentifier)
+        return focusedElement(pid:app.processIdentifier)
+    }
+
+    static func focusedElement(pid:pid_t) -> AXUIElement? {
+        let owner = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(owner,0.2)
         guard let value = attribute(kAXFocusedWindowAttribute,of:owner),
               CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
@@ -160,17 +179,43 @@ struct WindowTarget: Equatable {
 
     // Work with the captured accessibility element. Titles and window ordering
     // can change between presentation and selection.
+    // Retry only discovery, never a click, unminimize or raise.
+    func prepareSwitch() async -> (prepared:Bool, missing:Bool) {
+        for delay in [0, 40, 80] {
+            if delay > 0 {
+                NSLog("Swallow: busy window owner %d, retrying accessibility check in %d ms",owner,delay)
+                try? await Task.sleep(nanoseconds:UInt64(delay)*1_000_000)
+            }
+            guard !Task.isCancelled else { break }
+            var value: CFTypeRef?
+            let status = AXUIElementCopyAttributeValue(element,kAXRoleAttribute as CFString,&value)
+            if status == .cannotComplete { continue }
+            guard !Task.isCancelled, status == .success,
+                  value as? String == (menuItem ? kAXMenuItemRole : kAXWindowRole)
+            else { return (false,status == .invalidUIElement) }
+            return (raiseAvailableWindow(),false)
+        }
+        return (false,false)
+    }
+
     var isAvailable: Bool {
         Self.attribute(kAXRoleAttribute,of:element) as? String == (menuItem ? kAXMenuItemRole : kAXWindowRole)
     }
 
-    @MainActor func prepare() -> Bool {
+    func prepare() -> Bool {
+        isAvailable && raiseAvailableWindow()
+    }
+
+    private func raiseAvailableWindow() -> Bool {
         if menuItem { return AXUIElementPerformAction(element,kAXPressAction as CFString) == .success }
-        guard isAvailable else { return false }
-        if Self.attribute(kAXMinimizedAttribute, of: element) as? Bool == true {
+        let minimized = Self.attribute(kAXMinimizedAttribute, of: element) as? Bool
+        guard !Task.isCancelled else { return false }
+        if minimized == true {
             guard AXUIElementSetAttributeValue(element, kAXMinimizedAttribute as CFString, kCFBooleanFalse) == .success else { return false }
         }
+        guard !Task.isCancelled else { return false }
         AXUIElementSetAttributeValue(element, kAXMainAttribute as CFString, kCFBooleanTrue)
+        guard !Task.isCancelled else { return false }
         return AXUIElementPerformAction(element, kAXRaiseAction as CFString) == .success
     }
 }

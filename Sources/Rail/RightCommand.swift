@@ -21,6 +21,7 @@ final class RailShortcuts {
     private let onTap: (Int) -> Void
 
     private let route: (RailKey,Bool) -> Bool
+    var onNewInput: () -> Void = {}
     private let outsideClick: () -> Void
     private var consumed = Set<Int>()
     private static let digits = [kVK_ANSI_0,kVK_ANSI_1,kVK_ANSI_2,kVK_ANSI_3,kVK_ANSI_4,kVK_ANSI_5,kVK_ANSI_6,kVK_ANSI_7,kVK_ANSI_8,kVK_ANSI_9]
@@ -61,17 +62,26 @@ final class RailShortcuts {
     }
 
     func handle(_ type:CGEventType,_ event:CGEvent) -> Bool {
-        // Shift is part of ? on most layouts. Only preserve the prefix through Shift.
+        // Inertial scroll events belong to an earlier gesture. Let them pass
+        // through without cancelling a Command tap or its pending shortcut.
+        if type == .scrollWheel && event.getIntegerValueField(.scrollWheelEventMomentumPhase) != 0 {
+            return false
+        }
+        // A key already down when Command was pressed can come up during
+        // the tap. Only a new key-down makes this an app shortcut.
         let code = Int(event.getIntegerValueField(.keyboardEventKeycode))
+        if type == .keyUp { return consumed.remove(code) != nil }
+        // Shift is part of ? on most layouts. Only preserve the prefix through Shift.
         let armed = prefixUntil != 0 && prefixUntil > DispatchTime.now().uptimeNanoseconds
         if type != .flagsChanged || (code != kVK_Shift && code != kVK_RightShift) { prefixUntil = 0 }
         let press = commandPress
         commandPress = nil
         let previousTap = lastLeftTap
         lastLeftTap = nil
-        if type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown { outsideClick() }
-        if type == .keyDown || type == .keyUp {
-            if type == .keyUp { return consumed.remove(code) != nil }
+        let click = type == .leftMouseDown || type == .rightMouseDown || type == .otherMouseDown
+        if click || type == .keyDown { onNewInput() }
+        if click { outsideClick() }
+        if type == .keyDown {
             let repeated = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
             if repeated {
                 guard consumed.contains(code) else { return false }
