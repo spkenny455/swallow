@@ -520,6 +520,14 @@ private final class SlotMenuItem: NSMenuItem {
         }
     }
 
+    var beforeWindowSwitch: () -> Void = {}
+    var acceptingCanvasKeys:Bool { keyboardOpened || detailsVisible }
+    func toggleOverCanvas() {
+        if acceptingCanvasKeys { hide(); return }
+        window.orderFrontRegardless()
+        openFromKeyboard()
+    }
+
     func toggleFromKeyboard() {
         if guide != nil { openFromKeyboard(); return }
         guard detailsVisible || keyboardOpened else { openFromKeyboard(); return }
@@ -566,11 +574,11 @@ private final class SlotMenuItem: NSMenuItem {
         resetIdleTimer()
         let destination: Entry
         switch key {
-        case .canvas, .guide: return false // Handled by the coordinator even when the rail is locked.
+        case .canvas, .guide, .tab: return false // Handled by the coordinator even when the rail is locked.
         case .back:
             guide?.lights.flash(.back)
             finishKeyboardSelection()
-            DispatchQueue.main.async { [state] in state.goBack() }
+            DispatchQueue.main.async { [self] in beforeWindowSwitch(); state.goBack() }
             return true
         case .alongside:
             guard keyboardOpened, let chosen = firstChordWindow, !firstWasSingle else { return false }
@@ -580,6 +588,7 @@ private final class SlotMenuItem: NSMenuItem {
             DispatchQueue.main.async { [state] in
                 guard let current = state.recordFocus(), current.id != chosen.id,
                       let other = state.windows.first(where:{ $0.id == chosen.id }) else { return }
+                self.beforeWindowSwitch()
                 state.tile(current,other,leftAlreadyRaised:true)
             }
             return true
@@ -599,7 +608,7 @@ private final class SlotMenuItem: NSMenuItem {
             if let guideFirst { guide?.lights.flash(global ? .directSplit : .split,numbers:[guideFirst,digit]) }
             let raised = firstWasSingle
             finishKeyboardSelection()
-            DispatchQueue.main.async { [weak self] in self?.state.tile(first,second,leftAlreadyRaised:raised) }
+            DispatchQueue.main.async { [self] in beforeWindowSwitch(); state.tile(first,second,leftAlreadyRaised:raised) }
             return true
         case .slot(let digit):
             guard let row = ordered.first(where:{ $0.slot == digit }) else { return false }
@@ -625,6 +634,7 @@ private final class SlotMenuItem: NSMenuItem {
         keyboardOpened = false
         awaitingPointerEntry = false
         DispatchQueue.main.async { [self] in
+            beforeWindowSwitch()
             state.open(destination)
             if !keyboardOpened { finishKeyboardSelection() }
         }
@@ -808,6 +818,7 @@ private final class SlotMenuItem: NSMenuItem {
             for (i,item) in ordered.enumerated() {
                 let b = RailButton(item.entry.name) { [weak self] in
                     guard let self, let row = self.ordered.first(where:{ $0.entry.id == item.entry.id }) else { return }
+                    self.beforeWindowSwitch()
                     self.state.open(row.entry)
                 }
                 b.identifier = NSUserInterfaceItemIdentifier(item.entry.id)

@@ -403,6 +403,13 @@ import UniformTypeIdentifiers
         session.sheet.items.last { $0.hit(p,padding:5/session.sheet.scale) }
     }
     override func mouseDown(with event:NSEvent) {
+        // AppKit can keep dispatching rapid clicks to the original view
+        // after the first double-click has inserted the text view.
+        if event.clickCount >= 2, let editor, editor.frame.contains(local(event)) {
+            window?.makeFirstResponder(editor)
+            editor.selectAll(nil)
+            return
+        }
         finishEditing()
         window?.makeFirstResponder(self)
         endDrag()
@@ -416,7 +423,7 @@ import UniformTypeIdentifiers
         } else if session.erasing {
             mode = .erase
             erase(to:p)
-        } else if event.clickCount == 2 {
+        } else if event.clickCount >= 2 {
             start = nil
             let hit = item(at:p)
             if let hit, hit.kind == .file {
@@ -427,6 +434,7 @@ import UniformTypeIdentifiers
                 session.message = "Link copied"
             } else {
                 edit(p,existing:hit?.kind == .note ? hit : nil)
+                if hit?.kind == .note { editor?.selectAll(nil) }
             }
         } else {
             mode = .draw
@@ -565,7 +573,10 @@ import UniformTypeIdentifiers
             if !event.isARepeat && mode == nil { onShortcut(.erase); setEraser(!session.erasing) }
             return
         }
-        if event.keyCode == 49 {
+        if event.keyCode == 48 {
+            if event.modifierFlags.intersection([.command,.option,.control,.shift,.function]).isEmpty { close() }
+            else { super.keyDown(with:event) }
+        } else if event.keyCode == 49 {
             if !event.isARepeat && event.modifierFlags.intersection([.command,.option,.control]).isEmpty {
                 spaceDown = true
             }

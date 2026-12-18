@@ -193,6 +193,9 @@ final class CanvasStore {
         if book.page != lastEdit { switchSheet(lastEdit) }
     }
     private let store:CanvasStore
+    #if SWALLOW_UI_TESTS
+    var testArchiveURL:URL { store.url }
+    #endif
     private var saves:DispatchWorkItem?
     private var dirty: UUID?
     private var writing = false

@@ -3,7 +3,7 @@ import Carbon
 import IOKit.hidsystem
 
 enum RailKey {
-    case slot(Int), selectLeft(Int), split(Int), alongside, move(Int), confirm, cancel, back, canvas, guide
+    case slot(Int), selectLeft(Int), split(Int), alongside, move(Int), confirm, cancel, back, canvas, guide, tab
 }
 
 /// Consume only the key pairs the rail handles. All other shortcuts pass through.
@@ -114,6 +114,7 @@ final class RailShortcuts {
             } else {
                 guard mods.isEmpty else { return false }
                 switch code {
+                case kVK_Tab where !flags.contains(.maskSecondaryFn): key = .tab
                 case kVK_ANSI_C where armed: key = .canvas
                 case kVK_UpArrow: key = .move(-1)
                 case kVK_DownArrow: key = .move(1)

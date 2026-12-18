@@ -6,7 +6,7 @@ import UserNotifications
 
 @MainActor final class Coordinator: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     #if SWALLOW_UI_TESTS
-    let state = State(pinDefaults:CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-swallow-rail","--verify-picker","--verify-canvas"].contains($0) }) ? UserDefaults(suiteName:"local.siderail.fixture.pins")! : .standard)
+    let state = State(pinDefaults:CommandLine.arguments.contains(where:{ ["--verify-ui","--verify-pin-actions","--verify-swallow-rail","--verify-picker","--verify-canvas","--verify-canvas-input"].contains($0) }) ? UserDefaults(suiteName:"local.siderail.fixture.pins")! : .standard)
     #else
     let state = State(pinDefaults:.standard)
     #endif
@@ -42,7 +42,10 @@ import UserNotifications
     lazy var sideShortcut = RailShortcuts(
         onTap:{ [weak self] code in
             guard let self else { return }
-            guard self.canvas?.visible != true else { return }
+            if self.canvas?.visible == true {
+                self.edgeRail?.toggleOverCanvas()
+                return
+            }
             self.edgeRail?.guide?.lights.flash(.rail)
             if !self.picker.active {
                 // Both Command keys must arm digits before the next event.
@@ -74,7 +77,15 @@ import UserNotifications
                 DispatchQueue.main.async { self.toggleCanvas() }
                 return true
             }
-            if self.canvas?.visible == true { return false }
+            if case .tab = key { return self.canvas?.handleTab() ?? false }
+            if self.canvas?.visible == true {
+                guard self.edgeRail?.acceptingCanvasKeys == true else { return false }
+                if case .cancel = key {
+                    self.edgeRail.hide()
+                    return true
+                }
+                return self.edgeRail.handleKey(key,global:global)
+            }
             if self.picker.active {
                 if case .cancel = key {
                     DispatchQueue.main.async { self.picker.close() }
@@ -110,6 +121,10 @@ import UserNotifications
         }
     #endif
     #if SWALLOW_UI_TESTS
+        if CommandLine.arguments.contains("--verify-canvas-input") {
+            Task { await verifyCanvasInput() }
+            return
+        }
         if CommandLine.arguments.contains("--verify-swallow-rail") {
             Task { await verifySwallowRail() }
             return
@@ -350,7 +365,7 @@ import UserNotifications
         if let canvas { return canvas }
         let base = try FileManager.default.url(for:.applicationSupportDirectory,in:.userDomainMask,appropriateFor:nil,create:true)
     #if SWALLOW_UI_TESTS
-        let path = (CommandLine.arguments.contains("--verify-canvas") || CommandLine.arguments.contains("--verify-access-menu"))
+        let path = (CommandLine.arguments.contains("--verify-canvas-input") || CommandLine.arguments.contains("--verify-canvas") || CommandLine.arguments.contains("--verify-access-menu"))
             ? FileManager.default.temporaryDirectory.appendingPathComponent("swallow-test-\(UUID())/Canvas.plist")
             : base.appendingPathComponent("Aside/Canvas.plist")
     #else
@@ -358,7 +373,15 @@ import UserNotifications
     #endif
         let pad = try SwallowCanvas(url:path)
         pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
-        pad.onClose = { [weak self] in self?.edgeRail.closeGuide(); self?.edgeRail.show() }
+        edgeRail.beforeWindowSwitch = { [weak pad] in
+            if pad?.visible == true { pad?.dismiss(restoreFocus:false) }
+        }
+        pad.onClose = { [weak self] in
+            guard let rail = self?.edgeRail else { return }
+            rail.closeGuide()
+            if rail.isVisible { rail.hide() }
+            rail.show()
+        }
         canvas = pad
         return pad
     }

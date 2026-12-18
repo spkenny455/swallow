@@ -1294,4 +1294,105 @@ extension Coordinator {
         }
     }
 }
+
+extension Coordinator {
+    @MainActor func verifyCanvasInput() async {
+        setbuf(stdout,nil)
+        let other = NSWindow(contentRect:NSRect(x:100,y:100,width:200,height:100),styleMask:[.titled],backing:.buffered,defer:false)
+        var opened = false
+        state.pins = [:]
+        state.windows = [Entry(id:"test",name:"Test",detail:"",symbol:"macwindow") {
+            opened = true
+            other.makeKeyAndOrderFront(nil)
+        }]
+        precondition(state.numbered.first?.entry.id == "test")
+        edgeRail = EdgeRail(state:state,defaults:UserDefaults(suiteName:"local.siderail.fixture.input")!)
+        edgeRail.show()
+        func settle() async { try? await Task.sleep(nanoseconds:150_000_000) }
+        @discardableResult func send(_ type:CGEventType,_ code:Int,_ flags:CGEventFlags = []) -> Bool {
+            let e = CGEvent(keyboardEventSource:nil,virtualKey:CGKeyCode(code),keyDown:type != .keyUp)!
+            e.type = type
+            e.flags = flags
+            return sideShortcut.handle(type,e)
+        }
+        func tap() {
+            send(.flagsChanged,kVK_Command,.maskCommand)
+            send(.flagsChanged,kVK_Command)
+        }
+        tap()
+        precondition(send(.keyDown,kVK_ANSI_C))
+        await settle()
+        let pad = canvas!, board = pad.board, panel = board.window!
+        precondition(pad.visible && !edgeRail.isVisible)
+        let point = CGPoint(x:160,y:170)
+        let text = "One 🐦\nTwo"
+        board.edit(board.world(point),initial:text)
+        board.finishEditing()
+        other.makeKeyAndOrderFront(nil)
+        await settle()
+        func doubleClick(_ count:Int) {
+            let location = board.convert(CGPoint(x:point.x+10,y:point.y+10),to:nil)
+            for type in [NSEvent.EventType.leftMouseDown,.leftMouseUp] {
+                panel.sendEvent(NSEvent.mouseEvent(with:type,location:location,modifierFlags:[],timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,context:nil,eventNumber:1,clickCount:count,pressure:1)!)
+            }
+        }
+        doubleClick(1)
+        doubleClick(2)
+        let editor = panel.firstResponder as! NoteEditor
+        let full = NSRange(location:0,length:text.utf16.count)
+        precondition(editor.selectedRange() == full)
+        for count in [2,3,4] {
+            editor.setSelectedRange(NSRange(location:1,length:0))
+            doubleClick(count)
+            precondition(editor.selectedRange() == full)
+        }
+        precondition(!send(.keyDown,kVK_Tab))
+        precondition(!send(.keyDown,kVK_Tab,.maskShift))
+        precondition(!send(.keyDown,kVK_ANSI_B,.maskCommand))
+        editor.insertText("•\u{2002}List",replacementRange:full)
+        precondition(editor.command(#selector(NSResponder.insertTab(_:))))
+        precondition(editor.string.hasPrefix("\u{2003}"))
+        precondition(editor.command(#selector(NSResponder.insertBacktab(_:))))
+        precondition(editor.string == "•\u{2002}List")
+        print("PASS whole note, repeated clicks, editor Tab and Command-B pass through")
+        tap()
+        await settle()
+        precondition(edgeRail.detailsVisible && edgeRail.isVisible)
+        precondition(send(.keyDown,kVK_Escape))
+        precondition(!edgeRail.isVisible && pad.visible && panel.firstResponder === editor)
+        editor.insertText("Changed",replacementRange:NSRange(location:0,length:editor.string.utf16.count))
+        tap()
+        precondition(send(.keyDown,kVK_ANSI_1))
+        await settle()
+        precondition(opened && !pad.visible && other.isKeyWindow)
+        precondition(pad.session.sheet.items.first?.text == "Changed")
+        let saved = try! CanvasStore(url:pad.session.testArchiveURL).read()
+        precondition(saved.sheet.items.first?.text == "Changed")
+        print("PASS sidebar Escape, immediate slot and saved edit on disk")
+        for active in [true,false] {
+            pad.show(on:NSScreen.main!)
+            edgeRail.hide()
+            if !active { other.makeKeyAndOrderFront(nil) }
+            await settle()
+            precondition(panel.isKeyWindow == active)
+            precondition(!send(.keyDown,kVK_Tab,.maskCommand))
+            precondition(!send(.keyDown,kVK_Tab,.maskShift))
+            precondition(send(.keyDown,kVK_Tab) == active)
+            precondition(send(.keyUp,kVK_Tab) == active)
+            await settle()
+            precondition(!pad.visible && edgeRail.isVisible)
+            if !active { precondition(other.isKeyWindow) }
+        }
+        tap()
+        precondition(send(.keyDown,kVK_ANSI_C))
+        await settle()
+        precondition(pad.visible)
+        tap()
+        precondition(send(.keyDown,kVK_ANSI_C))
+        await settle()
+        precondition(!pad.visible && edgeRail.isVisible && !edgeRail.detailsVisible)
+        print("PASS active Tab, inactive Tab pass-through, modified Tab and Command then C")
+        exit(0)
+    }
+}
 #endif

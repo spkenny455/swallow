@@ -256,14 +256,24 @@ private struct CanvasMessage:View {
         panel.makeKeyAndOrderFront(nil)
         panel.makeFirstResponder(board)
     }
-    func dismiss() {
+    // An inactive Canvas must never consume another app's Tab.
+    func handleTab() -> Bool {
+        guard visible, !board.agentBusy else { return false }
+        let focused = panel.isKeyWindow
+        DispatchQueue.main.async { [weak self] in
+            guard let self, visible, !board.agentBusy else { return }
+            dismiss(restoreFocus:focused)
+        }
+        return focused
+    }
+    func dismiss(restoreFocus:Bool = true) {
         board.finishEditing()
         let version = session.version
         session.saveForClose { [weak self] in
             guard let self, self.visible, self.session.version == version else { return }
             self.panel.orderOut(nil)
             self.board.releaseImages()
-            if NSApp.isActive { self.previous?.activate(options:[]) }
+            if restoreFocus && NSApp.isActive { self.previous?.activate(options:[]) }
             self.onClose()
         }
     }

@@ -41,6 +41,16 @@ import AppKit
 }
 
 @MainActor final class NoteEditor:NSTextView {
+    override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
+    override func mouseDown(with event:NSEvent) {
+        if event.clickCount >= 2 {
+            window?.makeFirstResponder(self)
+            selectAll(nil)
+        } else {
+            super.mouseDown(with:event)
+        }
+    }
+
     var colorIndex = 0
     var scale:CGFloat = 1
     private var plain:NoteStyle.Attributes { NoteStyle.attributes(colorIndex,scale) }
