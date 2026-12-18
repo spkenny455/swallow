@@ -56,9 +56,9 @@ import UserNotifications
         route:{ [weak self] key,global in
             guard let self else { return false }
             if case .guide = key, !self.picker.active {
-                guard self.edgeRail?.isVisible == true || self.edgeRail?.guide != nil else { return false }
+                guard self.canvas?.visible == true || self.edgeRail?.isVisible == true || self.edgeRail?.guide != nil else { return false }
                 DispatchQueue.main.async {
-                    self.edgeRail.toggleGuide()
+                    self.edgeRail.toggleGuide(canvas:self.canvas?.visible == true ? self.canvas?.frame : nil)
                     self.edgeRail.guide?.lights.flash(.shortcuts)
                 }
                 return true
@@ -350,7 +350,7 @@ import UserNotifications
     #endif
                 let pad = try SwallowCanvas(url:path)
                 pad.board.onShortcut = { [weak self] action in self?.edgeRail.guide?.lights.flash(action) }
-                pad.onClose = { [weak self] in self?.edgeRail.show() }
+                pad.onClose = { [weak self] in self?.edgeRail.closeGuide(); self?.edgeRail.show() }
                 canvas = pad
             }
             edgeRail.hide()

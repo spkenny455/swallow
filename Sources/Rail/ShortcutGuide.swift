@@ -4,7 +4,7 @@ import SwiftUI
 /// Only actions recognized by Swallow reach the guide. Never collect typed text.
 enum GuideAction: Hashable {
     case rail, back, slot, direct, up, down, confirm, alongside, split, directSplit
-    case canvas, erase, undo, redo, sheet, tear, shortcuts
+    case bold, italic, underline, canvas, erase, undo, redo, sheet, tear, shortcuts
 }
 
 @MainActor final class GuideLights: ObservableObject {
@@ -96,6 +96,11 @@ struct ShortcutGuide: View {
             row(.undo,"Undo","⌘","Z")
             row(.redo,"Redo","⇧","⌘","Z")
             row(.sheet,"New sheet","⌘","N")
+            row(.bold,"Bold","⌘","B")
+            row(.italic,"Italic","⌘","I")
+            row(.underline,"Underline","⌘","U")
+            Text("Start a line with a marker and Space.\n-  Bullets     1  Numbering     #  Title     ##  Subtitle\nTab indents. ⇧Tab moves back. Return continues a list or leaves an empty item.")
+                .font(.system(size:12)).fixedSize(horizontal:false,vertical:true)
             Text("Press Esc to finish typing before using E.")
                 .font(.system(size:11)).foregroundStyle(.secondary)
             Divider().padding(.vertical,6)

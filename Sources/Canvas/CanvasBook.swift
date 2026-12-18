@@ -9,6 +9,7 @@ struct CanvasItem: Codable, Identifiable {
     var kind: Kind
     var frame: CGRect
     var text = ""
+    var styles:[NoteRun]?
     var points = [CGPoint]()
     var bitmap: Data?
     var color = 0

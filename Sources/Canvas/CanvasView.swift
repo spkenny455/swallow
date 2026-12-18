@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
     let session:CanvasSession
     var close: () -> Void = {}
     var onShortcut: (GuideAction) -> Void = { _ in }
-    private var editor:NSTextView?
+    private var editor:NoteEditor?
     private var typingHistory = UndoManager()
     private var editing:CanvasItem?
     private var beforeEdit:[CanvasItem]?
@@ -65,12 +65,11 @@ import UniformTypeIdentifiers
     }
     private func local(_ event:NSEvent) -> CGPoint { convert(event.locationInWindow,from:nil) }
     private func inWorld(_ event:NSEvent) -> CGPoint { world(local(event)) }
-    private func attrs(_ color:Int,_ scale:CGFloat = 1) -> [NSAttributedString.Key:Any] {
-        [.font:NSFont.systemFont(ofSize:21*scale,weight:.regular),.foregroundColor:Self.colors[color]]
-    }
-    private func noteSize(_ value:String,_ color:Int) -> CGSize {
-        let rect = (value+"\u{200b}").boundingRect(with:CGSize(width:420,height:CGFloat.greatestFiniteMagnitude),
-                    options:[.usesLineFragmentOrigin,.usesFontLeading],attributes:attrs(color))
+    private func noteSize(_ item:CanvasItem) -> CGSize {
+        let value = NoteStyle.render(item)
+        value.append(NSAttributedString(string:"\u{200b}",attributes:NoteStyle.attributes(item.color,1)))
+        let rect = value.boundingRect(with:CGSize(width:420,height:CGFloat.greatestFiniteMagnitude),
+                                      options:[.usesLineFragmentOrigin,.usesFontLeading])
         return CGSize(width:min(420,max(16,ceil(rect.width)+2)),height:max(26,ceil(rect.height)+2))
     }
     func releaseImages() { images.removeAllObjects() }
@@ -107,8 +106,8 @@ import UniformTypeIdentifiers
         let rect = item.frame
         switch item.kind {
         case .note:
-            (item.text as NSString).draw(with:CGRect(origin:rect.origin,size:CGSize(width:420,height:rect.height+3)),
-                                          options:[.usesLineFragmentOrigin,.usesFontLeading],attributes:attrs(item.color))
+            NoteStyle.render(item).draw(with:CGRect(origin:rect.origin,size:CGSize(width:420,height:rect.height+3)),
+                                          options:[.usesLineFragmentOrigin,.usesFontLeading],context:nil)
         case .ink:
             NSGraphicsContext.saveGraphicsState()
             NSGraphicsContext.current?.cgContext.translateBy(x:rect.minX,y:rect.minY)
@@ -213,7 +212,7 @@ import UniformTypeIdentifiers
     // Only lay out notes near the cursor, at most once per drag.
     private func textTargets(_ item:CanvasItem) -> [CGRect] {
         if let cached = noteTargets[item.id] { return cached }
-        let storage = NSTextStorage(string:item.text,attributes:attrs(item.color))
+        let storage = NSTextStorage(attributedString:NoteStyle.render(item))
         let layout = NSLayoutManager()
         let container = NSTextContainer(size:CGSize(width:420,height:CGFloat.greatestFiniteMagnitude))
         container.lineFragmentPadding = 0
@@ -294,9 +293,13 @@ import UniformTypeIdentifiers
         editing = item
         let s = session.sheet
         let pos = CGPoint(x:item.frame.minX*s.scale+s.origin.x,y:item.frame.minY*s.scale+s.origin.y)
-        let view = NSTextView(frame:CGRect(origin:pos,size:CGSize(width:420*s.scale,height:max(item.frame.height,32)*s.scale)))
+        let view = NoteEditor(frame:CGRect(origin:pos,size:CGSize(width:420*s.scale,height:max(item.frame.height,32)*s.scale)))
         view.drawsBackground = false
-        view.isRichText = false
+        view.isRichText = true
+        view.importsGraphics = false
+        view.isAutomaticTextReplacementEnabled = false
+        view.scale = s.scale
+        view.colorIndex = item.color
         view.allowsUndo = true
         view.isHorizontallyResizable = false
         view.isVerticallyResizable = true
@@ -307,8 +310,9 @@ import UniformTypeIdentifiers
         view.font = NSFont.systemFont(ofSize:21*s.scale)
         view.textColor = Self.colors[item.color]
         view.insertionPointColor = NSColor.controlAccentColor
-        view.string = item.text
+        view.textStorage?.setAttributedString(NoteStyle.render(item,s.scale))
         view.setSelectedRange(NSRange(location:(item.text as NSString).length,length:0))
+        if item.text.isEmpty { view.typingAttributes = NoteStyle.attributes(item.color,s.scale) }
         typingHistory = UndoManager()
         view.delegate = self
         editor = view
@@ -319,10 +323,13 @@ import UniformTypeIdentifiers
     }
     func textDidChange(_ notification:Notification) { updateNote() }
     private func updateNote() {
-        guard let editor, var item = editing, item.text != editor.string || item.frame.size == .zero else { return }
+        guard let editor, var item = editing else { return }
+        let styles = NoteStyle.runs(editor.attributedString(),editor.scale)
+        guard item.text != editor.string || item.styles != styles || item.frame.size == .zero else { return }
+        item.styles = styles
         item.text = editor.string
         if item.text.isEmpty && item.frame.size == .zero { return }
-        item.frame.size = noteSize(item.text,item.color)
+        item.frame.size = noteSize(item)
         editing = item
         session.changeItems(record:false) { items in
             if let i = items.firstIndex(where:{ $0.id == item.id }) { items[i] = item }
@@ -342,7 +349,8 @@ import UniformTypeIdentifiers
         if let beforeEdit {
             let item = session.sheet.items.first(where:{ $0.id == id })
             let empty = item?.text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty == true
-            if beforeEdit.first(where:{ $0.id == id })?.text != (empty ? nil : item?.text) {
+            let original = beforeEdit.first(where:{ $0.id == id })
+            if original?.text != (empty ? nil : item?.text) || original?.styles != item?.styles {
                 session.checkpoint(beforeEdit)
             }
             if empty { session.changeItems(record:false) { $0.removeAll { $0.id == id } } }
@@ -352,6 +360,7 @@ import UniformTypeIdentifiers
         needsDisplay = true
     }
     func textView(_ textView:NSTextView,doCommandBy commandSelector:Selector) -> Bool {
+        if editor?.command(commandSelector) == true { return true }
         if commandSelector == #selector(cancelOperation(_:)) { finishEditing(); return true }
         return false
     }
@@ -572,6 +581,10 @@ import UniformTypeIdentifiers
         if key == "z" { onShortcut(shift ? .redo : .undo); history(redo:shift); return true }
         if let editor {
             switch key {
+            case "b","i","u":
+                guard event.modifierFlags.intersection([.shift,.option,.control]).isEmpty, let key else { return false }
+                editor.toggle(key)
+                onShortcut(key == "b" ? .bold : key == "u" ? .underline : .italic)
             case "a": editor.selectAll(nil)
             case "c": editor.copy(nil)
             case "x": editor.cut(nil)
@@ -644,7 +657,7 @@ import UniformTypeIdentifiers
                 return false
             }
             let link = !value.contains(where:\.isWhitespace) && ["https","http"].contains(URL(string:value)?.scheme?.lowercased() ?? "")
-            let size = link ? CGSize(width:300,height:46) : noteSize(value,session.color)
+            let size = link ? CGSize(width:300,height:46) : noteSize(CanvasItem(kind:.note,frame:.zero,text:value,color:session.color))
             let rect = CGRect(x:p.x-size.width/2,y:p.y-min(size.height/2,120),width:size.width,height:size.height)
             items.append(CanvasItem(kind:link ? .link : .note,frame:rect,text:value,color:session.color))
         }

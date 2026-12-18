@@ -101,6 +101,117 @@ import Carbon
             print("Dismiss and reopen passed")
             return
         }
+        if CommandLine.arguments.contains("--format") {
+            v.edit(CGPoint(x:100,y:100))
+            let e = panel.firstResponder as! NSTextView
+            func type(_ text:String) {
+                for c in text { e.insertText(String(c),replacementRange:NSRange(location:NSNotFound,length:0)) }
+            }
+            func key(_ text:String,_ code:UInt16,_ flags:NSEvent.ModifierFlags = []) {
+                let event = NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:flags,
+                    timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+                    context:nil,characters:text,charactersIgnoringModifiers:text,isARepeat:false,keyCode:code)!
+                if flags.contains(.command) { precondition(panel.performKeyEquivalent(with:event)) }
+                else { panel.sendEvent(event) }
+            }
+            func enter() { key("\r",36) }
+            func expect(_ value:String,_ line:Int = #line) {
+                guard e.string == value else { print("FAIL",line,e.string.debugDescription,"expected",value.debugDescription); exit(52) }
+            }
+            func style(_ word:String) -> NoteRun {
+                let r = (e.string as NSString).range(of:word)
+                return NoteStyle.run(e.textStorage!.attributes(at:r.location,effectiveRange:nil),r,1)
+            }
+            let defaults = UserDefaults(suiteName:"local.siderail.fixture.placement")!
+            let state = State(pinDefaults:defaults)
+            let rail = EdgeRail(state:state,defaults:defaults)
+            rail.toggleGuide(canvas:pad.frame)
+            await wait(100)
+            precondition(rail.guide?.isVisible == true && !rail.isVisible && panel.firstResponder === e)
+            rail.closeGuide()
+            print("Guide opened over Canvas without taking focus")
+            type("# First"); enter(); type("Normal")
+            precondition(style("First").size == 34 && style("Normal").size == 21)
+            e.selectAll(nil)
+            type("1 ")
+            expect("1. ")
+            await wait(50)
+            key("z",6,.command)
+            expect("1 ")
+            print("Literal marker restored")
+            e.selectAll(nil)
+            type("1 One")
+
+            enter(); key("\t",48); type("Child"); enter(); type("Next")
+            expect("1. One\n 1. Child\n 2. Next")
+            enter(); enter(); type("Two")
+            expect("1. One\n 1. Child\n 2. Next\n2. Two")
+            e.setSelectedRange((e.string as NSString).range(of:" 1. Child\n"))
+            key("\u{7f}",51)
+            expect("1. One\n 1. Next\n2. Two")
+            e.setSelectedRange(NSRange(location:e.string.utf16.count,length:0))
+            enter(); enter()
+            type("- Bullet"); enter(); key("\t",48); type("Sub"); enter()
+            precondition(e.string.hasSuffix("• Bullet\n • Sub\n • "))
+            key("\u{19}",48,.shift); type("Last"); enter(); enter()
+            precondition(e.string.hasSuffix("• Last\n"))
+            print("Nested numbers, bullets, outdent and exit passed")
+            type("# Title"); enter(); type("Body"); enter(); type("## Subtitle"); enter(); type("### Literal")
+            precondition(style("Title").size == 34 && style("Body").size == 21 && style("Subtitle").size == 27)
+            precondition(e.string.hasSuffix("### Literal"))
+            func fixed(_ word:String) {
+                let r = style(word)
+                precondition(r.size == (word == "Title" ? 34 : 27) && r.bold && !r.italic && !r.underline)
+            }
+            for word in ["Title","Subtitle"] {
+                e.setSelectedRange((e.string as NSString).range(of:word))
+                key("b",11,.command); key("i",34,.command); key("u",32,.command)
+                fixed(word)
+            }
+            e.setSelectedRange((e.string as NSString).range(of:"Title\nBody\nSubtitle"))
+            key("i",34,.command)
+            fixed("Title"); fixed("Subtitle")
+            precondition(style("Body").italic)
+            key("i",34,.command)
+            print("Fixed bold title and subtitle, mixed selection passed")
+            e.setSelectedRange((e.string as NSString).range(of:"Body"))
+            key("b",11,.command); key("i",34,.command); key("u",32,.command)
+            precondition(style("One").size == 21 && style("Bullet").size == 21)
+            precondition(style("Body").bold && style("Body").italic && style("Body").underline)
+            await wait(50)
+            key("z",6,.command)
+            precondition(!style("Body").underline && style("Body").italic)
+            key("Z",6,[.command,.shift])
+            precondition(style("Body").underline)
+            e.setSelectedRange(NSRange(location:e.string.utf16.count,length:0))
+            enter(); key("i",34,.command); type("Future")
+            precondition(style("Future").italic)
+            enter(); e.insertText("# pasted",replacementRange:NSRange(location:NSNotFound,length:0))
+            precondition(e.string.hasSuffix("# pasted"))
+            enter(); type("- # Bullet heading"); enter(); enter()
+            type("1 ## Number heading"); enter(); enter()
+            precondition(e.string.contains("• # Bullet heading") && e.string.contains("1. ## Number heading"))
+            precondition(style("Bullet heading").size == 21 && style("Number heading").size == 21)
+            type("## Fixed")
+            key("b",11,.command); key("u",32,.command); key("i",34,.command); type(" style")
+            fixed("style")
+            print("Literal list hashes and locked typing passed")
+            let text = e.string
+            v.finishEditing()
+            try await shot("format")
+            let item = s.sheet.items[0]
+            precondition(item.text == text && item.styles != nil)
+            try s.flush()
+            let saved = try CanvasStore(url:path).read().sheet.items[0]
+            precondition(saved.styles == item.styles && saved.text == text)
+            v.selectAllItems()
+            precondition(v.selectionImage() != nil)
+            v.edit(.zero,existing:saved)
+            let reopened = panel.firstResponder as! NSTextView
+            precondition(NoteStyle.runs(reopened.attributedString(),1) == item.styles)
+            print("Formatting, plain paste, rendered selection and reopen passed")
+            return
+        }
         func drag(_ a:CGPoint,_ b:CGPoint,_ flags:NSEvent.ModifierFlags = []) {
             v.mouseDown(with:event(.leftMouseDown,a,flags))
             v.mouseDragged(with:event(.leftMouseDragged,b,flags))

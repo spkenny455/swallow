@@ -459,8 +459,15 @@ private final class SlotMenuItem: NSMenuItem {
         DispatchQueue.main.asyncAfter(deadline:.now() + (entering ? 0.10 : 0.22),execute:work)
     }
 
-    func toggleGuide() {
+    func toggleGuide(canvas:NSRect? = nil) {
         if guide != nil { closeGuide(); return }
+        if let area = canvas {
+            let panel = ShortcutPanel(availableHeight:area.height-100) { [weak self] in self?.closeGuide() }
+            guide = panel
+            panel.setFrameOrigin(NSPoint(x:area.maxX-panel.frame.width-18,y:area.maxY-panel.frame.height-70))
+            panel.orderFrontRegardless()
+            return
+        }
         guard window.isVisible, !reordering, !choosingSlot, dragOrigin == nil,
               let area = window.screen?.visibleFrame else { return }
         budgetPopover?.performClose(nil)
