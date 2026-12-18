@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.5/Swallow-0.1.5.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.6/Swallow-0.1.6.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -48,9 +48,9 @@ Open the window list to spot replies and requests for input. Jump to the convers
 
 ## Install and run
 
-[**Download Swallow 0.1.5 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.5/Swallow-0.1.5.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.5)
+[**Download Swallow 0.1.6 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.6/Swallow-0.1.6.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.6)
 
-1. Open the downloaded **Swallow-0.1.5.dmg**.
+1. Open the downloaded **Swallow-0.1.6.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
@@ -119,6 +119,11 @@ open "$HOME/Applications/Swallow.app"
 | Bring window 2 alongside | <kbd>Left ⌘</kbd> then hold <kbd>⇧</kbd>, tap <kbd>2</kbd> and release Shift |
 | Split windows 1 and 2 | <kbd>Left ⌘</kbd> then hold <kbd>⇧</kbd> and tap <kbd>1</kbd> then <kbd>2</kbd> |
 | Create a live Tear Off | <kbd>⌥</kbd> + <kbd>Space</kbd> then click a pane or drag to crop |
+| Canvas bold, italic or underline | ⌘B, ⌘I or ⌘U |
+| Start a bullet or numbered list | Type `-` or `1` then Space at the start of a line |
+| Indent or outdent a list item | Tab or Shift-Tab |
+| Continue a list or leave an empty item | Return |
+| Fixed bold title or subtitle outside lists | Type `#` or `##` then Space at the start of a line |
 | Open or close Canvas | <kbd>Left ⌘</kbd> then <kbd>C</kbd> |
 | See the full shortcut guide | <kbd>Left ⌘</kbd> then <kbd>?</kbd> |
 
