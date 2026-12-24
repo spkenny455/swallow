@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.8/Swallow-0.1.8.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.9/Swallow-0.1.9.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -35,7 +35,7 @@ Like YouTube’s mini player, but for any part of your screen. Press <kbd>⌥</k
 
 ### Sketch over your workspace
 
-Open **Canvas** to draw a flow, double-click to type or drop in an image. Click the sheet name to rename it. Close Canvas and pick up on the same sheet later. Your notes autosave locally.
+Open **Canvas** to draw a flow, double-click to type or drop in an image. Drag a text box, image, file or link to move it. Click the sheet name to rename it. Close Canvas and pick up on the same sheet later. Your notes autosave locally.
 
 </td><td valign="top">
 
@@ -48,9 +48,9 @@ Open the window list to spot replies and requests for input. Jump to the convers
 
 ## Install and run
 
-[**Download Swallow 0.1.8 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.8/Swallow-0.1.8.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.8)
+[**Download Swallow 0.1.9 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.9/Swallow-0.1.9.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.9)
 
-1. Open the downloaded **Swallow-0.1.8.dmg**.
+1. Open the downloaded **Swallow-0.1.9.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
