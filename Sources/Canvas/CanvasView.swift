@@ -23,7 +23,7 @@ import UniformTypeIdentifiers
     private var swipeOrigin:CGPoint?
     private var lastSheetGesture:TimeInterval = -1
     private let images = NSCache<NSUUID,NSImage>()
-    private enum Drag { case draw, erase, pan, move, select }
+    private enum Drag: Equatable { case draw, erase, pan, move(UUID, toggleOnClick:Bool), select }
     private var erased = Set<UUID>()
     private var noteTargets = [UUID:[CGRect]]()
     private static let eraserCursor:NSCursor = {
@@ -402,6 +402,15 @@ import UniformTypeIdentifiers
     private func item(at p:CGPoint) -> CanvasItem? {
         session.sheet.items.last { $0.hit(p,padding:5/session.sheet.scale) }
     }
+    private func dragTarget(at p:CGPoint) -> CanvasItem? {
+        session.sheet.items.last { item in
+            // Leave unselected strokes alone so freehand lines can cross.
+            if item.kind == .ink {
+                return prior.contains(item.id) && item.hit(p,padding:5/session.sheet.scale)
+            }
+            return item.frame.contains(p)
+        }
+    }
     override func mouseDown(with event:NSEvent) {
         // AppKit can keep dispatching rapid clicks to the original view
         // after the first double-click has inserted the text view.
@@ -419,7 +428,7 @@ import UniformTypeIdentifiers
         if spaceDown || rightDown || NSEvent.pressedMouseButtons & 2 != 0 {
             beginPan(event)
         } else if event.modifierFlags.contains(.shift) {
-            mode = item(at:p) == nil ? .select : .move
+            mode = item(at:p).map { .move($0.id,toggleOnClick:true) } ?? .select
         } else if session.erasing {
             mode = .erase
             erase(to:p)
@@ -436,6 +445,8 @@ import UniformTypeIdentifiers
                 edit(p,existing:hit?.kind == .note ? hit : nil)
                 if hit?.kind == .note { editor?.selectAll(nil) }
             }
+        } else if let hit = dragTarget(at:p) {
+            mode = .move(hit.id,toggleOnClick:false)
         } else {
             mode = .draw
         }
@@ -467,8 +478,8 @@ import UniformTypeIdentifiers
                                   width:(max(a.x,previous.x,p.x)-x)*sheet.scale,height:(max(a.y,previous.y,p.y)-y)*sheet.scale)
             let pad = 2*sheet.scale + 2
             setNeedsDisplay(affected.insetBy(dx:-pad,dy:-pad))
-        case .move:
-            if !dragged, let hit = item(at:start), !prior.contains(hit.id) { session.selection = [hit.id] }
+        case .move(let id,_):
+            if !dragged, !prior.contains(id) { session.selection = [id] }
             let selection = session.selection
             session.changeItems(record:!dragged) { items in
                 let moving=CanvasLayout.expand(selection,items)
@@ -500,9 +511,11 @@ import UniformTypeIdentifiers
             return
         }
         if !dragged {
-            if let hit = item(at:start) {
-                if mode == .move { session.selection.formSymmetricDifference([hit.id]) }
-                else { session.selection = [hit.id] }
+            if case let .move(id,toggle) = mode {
+                if toggle { session.selection.formSymmetricDifference([id]) }
+                else { session.selection = [id] }
+            } else if let hit = item(at:start) {
+                session.selection = [hit.id]
             } else { session.selection = [] }
             return
         }

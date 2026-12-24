@@ -206,7 +206,7 @@ private struct CanvasMessage:View {
         let session = try CanvasSession(store:CanvasStore(url:url))
         self.session = session
         board = CanvasView(session)
-        board.setAccessibilityHelp("Drag to draw. Double-click to type. Shift-drag to select or move. Space-drag to pan.")
+        board.setAccessibilityHelp("Drag objects to move. Drag empty space to draw. Double-click to type. Shift-drag to select. Space-drag to pan.")
         panel = CanvasPanel(contentRect:NSRect(x:0,y:0,width:1050,height:700),styleMask:[.borderless],backing:.buffered,defer:false)
         panel.title = "Swallow Canvas"
         panel.board = board

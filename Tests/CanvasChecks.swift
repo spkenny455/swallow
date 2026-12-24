@@ -279,6 +279,51 @@ import Carbon
         }
         let x = v.center.x-327, y = v.center.y-154
         func pt(_ dx:CGFloat,_ dy:CGFloat) -> CGPoint { CGPoint(x:x+dx,y:y+dy) }
+        if CommandLine.arguments.contains("--direct-drag") {
+            note("Move me",pt(0,0))
+            let first = s.sheet.items[0]
+            precondition(s.selection.isEmpty)
+            line([pt(8,10),pt(25,19),pt(68,40)])
+            let moved = first.frame.offsetBy(dx:60,dy:30)
+            precondition(s.sheet.items.count == 1 && s.sheet.items[0].frame == moved)
+            s.undo()
+            precondition(s.sheet.items[0].frame == first.frame)
+            s.undo(redo:true)
+            precondition(s.sheet.items[0].frame == moved)
+            doubleClick(pt(68,40))
+            let editor = panel.firstResponder as! NSTextView
+            precondition(editor.selectedRange() == NSRange(location:0,length:7))
+            v.finishEditing()
+            drag(pt(200,100),pt(250,150))
+            drag(pt(225,125),pt(275,155))
+            precondition(s.sheet.items.map(\.kind) == [.note,.ink,.ink])
+            drag(pt(45,20),pt(310,180),.shift)
+            precondition(s.selection.count == 3)
+            let frames = s.sheet.items.map(\.frame)
+            drag(pt(68,40),pt(78,55))
+            precondition(s.sheet.items.map(\.frame) == frames.map { $0.offsetBy(dx:10,dy:15) })
+            s.undo()
+            s.zoom(2,around:pt(60,30))
+            drag(pt(76,50),pt(116,70))
+            let final = moved.offsetBy(dx:20,dy:10)
+            precondition(s.sheet.items[0].frame == final)
+            try s.flush()
+            let persisted = try CanvasStore(url:path).read()
+            precondition(persisted.sheet.items[0].frame == final)
+            for kind in [CanvasItem.Kind.picture,.file,.link] {
+                let frame = CGRect(origin:v.world(pt(320,180)),size:CGSize(width:50,height:35))
+                let item = CanvasItem(kind:kind,frame:frame)
+                s.changeItems { $0.append(item) }
+                s.selection = []
+                panel.sendEvent(event(.leftMouseDown,pt(340,200)))
+                panel.sendEvent(event(.leftMouseDragged,pt(360,220)))
+                panel.sendEvent(event(.leftMouseUp,pt(360,220)))
+                precondition(s.sheet.items.last?.id == item.id && s.sheet.items.last?.frame == frame.offsetBy(dx:10,dy:10))
+            }
+            print("PASS direct picture, file and link drags")
+            print("PASS direct note drag, group move, undo/redo, editing, drawing, 2x zoom and persistence")
+            return
+        }
         try await shot("blank")
         note("Launch notes",pt(0,0))
         s.color = 1
