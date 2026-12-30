@@ -4,7 +4,7 @@
   <strong>Jump straight to the window you want, even when five of them are called Terminal.</strong>
 </p>
 <p align="center">
-  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.9/Swallow-0.1.9.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
+  <a href="https://github.com/spkenny455/swallow/releases/download/v0.1.10/Swallow-0.1.10.dmg"><strong>Download for Mac</strong></a> &nbsp; · &nbsp;
   <a href="#install-and-run">Install</a> &nbsp; · &nbsp;
   <a href="#shortcuts">Shortcuts</a> &nbsp; · &nbsp;
   <a href="#permissions-and-data">Privacy</a> &nbsp; · &nbsp;
@@ -41,16 +41,16 @@ Open **Canvas** to draw a flow, double-click to type or drop in an image. Drag a
 
 ### See which agent needs you
 
-Open the window list to spot replies and requests for input. Jump to the conversation, reply in the original app, then double-tap <kbd>Left ⌘</kbd> to return.
+Enable desktop notifications in the Swallow menu for replies and requests for input. Jump to the conversation, reply in the original app, then double-tap <kbd>Left ⌘</kbd> to return.
 
 </td></tr>
 </table>
 
 ## Install and run
 
-[**Download Swallow 0.1.9 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.9/Swallow-0.1.9.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.9)
+[**Download Swallow 0.1.10 for Mac ↗**](https://github.com/spkenny455/swallow/releases/download/v0.1.10/Swallow-0.1.10.dmg) · macOS 14+ · Apple silicon & Intel · [Release notes and checksum](https://github.com/spkenny455/swallow/releases/tag/v0.1.10)
 
-1. Open the downloaded **Swallow-0.1.9.dmg**.
+1. Open the downloaded **Swallow-0.1.10.dmg**.
 2. Drag **Swallow** onto the **Applications** folder in the installer.
 3. Eject the disk image, then open **Swallow** from Applications.
 
