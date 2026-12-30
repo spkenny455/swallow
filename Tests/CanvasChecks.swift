@@ -142,6 +142,58 @@ import Carbon
             app.run()
             return
         }
+        if CommandLine.arguments.contains("--paste") {
+            let b = NSPasteboard.withUniqueName()
+            defer { b.releaseGlobally() }
+            let text = (1...7).map { "Visible line " + String($0) }.joined(separator:"\n")
+            b.setString(text,forType:.string)
+            precondition(v.insert(b,at:v.world(v.center)))
+            let note = s.sheet.items[0]
+            print("Blank board paste",note.frame.height)
+            precondition(note.text == text && note.frame.height >= 7*21)
+            for scale in [1.0,0.75,1.5] {
+                s.zoom(scale/s.sheet.scale,around:.zero)
+                v.edit(v.world(CGPoint(x:80,y:100)))
+                let editor = panel.firstResponder as! NoteEditor
+                precondition(editor.readSelection(from:b,type:.string))
+                let height = editor.frame.height
+                print("Immediate editor height",height,"expected",note.frame.height*scale)
+                precondition(editor.string == text)
+                precondition(height >= 7*21*scale,"Pasted lines clipped before next event")
+                // Sample the first draw synchronously, without a timer or another key.
+                let pixels = editor.bitmapImageRepForCachingDisplay(in:editor.bounds)!
+                editor.cacheDisplay(in:editor.bounds,to:pixels)
+                let inkRows = (0..<pixels.pixelsHigh).filter { y in
+                    (0..<pixels.pixelsWide).contains { x in
+                        guard let color = pixels.colorAt(x:x,y:y)?.usingColorSpace(.deviceRGB) else { return false }
+                        return color.alphaComponent > 0.6 && color.brightnessComponent < 0.5
+                    }
+                }
+                for line in 0..<7 {
+                    precondition(inkRows.contains { $0 * 7 / pixels.pixelsHigh == line }, "Missing text in line band")
+                }
+                editor.selectAll(nil)
+                editor.insertText("Short",replacementRange:editor.selectedRange())
+                precondition(editor.frame.height < height)
+                v.finishEditing()
+            }
+            let defaults = UserDefaults(suiteName:"local.siderail.fixture.placement")!
+            let state = State(pinDefaults:defaults)
+            state.attention = [Entry(id:"test",name:"Sample reply",detail:"New reply",symbol:"text.bubble") {}]
+            let rail = EdgeRail(state:state,defaults:defaults)
+            rail.show()
+            defer { rail.hide() }
+            rail.setExpanded(true,animated:false)
+            let window = NSApp.windows.first { $0.windowNumber == rail.number }!
+            func labels(_ view:NSView) -> [String] {
+                let own = (view as? NSTextField)?.stringValue ?? view.accessibilityLabel() ?? ""
+                return [own] + view.subviews.flatMap { labels($0) }
+            }
+            let names = labels(window.contentView!)
+            precondition(names.contains("Budget left") && !names.contains("Notifications") && !names.contains("Sample reply"))
+            print("PASS first draw at three zoom levels, shrinking and sidebar without notifications")
+            return
+        }
         if CommandLine.arguments.contains("--format") {
             v.edit(CGPoint(x:100,y:100))
             let e = panel.firstResponder as! NSTextView

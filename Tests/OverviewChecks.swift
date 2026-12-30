@@ -13,9 +13,8 @@ import AppKit
         precondition(AttentionItem.notifications([historical,reply,input],since:3,acknowledged:["b":input.eventID,"c":reply.eventID]).isEmpty)
         let newer = AttentionItem(id:"c",name:"Another reply",status:"Unread reply",activity:5)
         precondition(AttentionItem.notifications([newer],since:3,acknowledged:["c":reply.eventID]).count == 1)
-        let rail = AttentionItem.notifications([reply,input,historical,input],since:3,acknowledged:["b":input.eventID],keepOpenRequests:true)
-        precondition(rail.map(\.id) == ["b","c"] && rail[1].requestLabel == "New reply")
-        precondition(AttentionItem.notifications([reply],since:3,acknowledged:["c":reply.eventID],keepOpenRequests:true).isEmpty)
+        let unique = AttentionItem.notifications([reply,input,historical,input],since:3,acknowledged:[:])
+        precondition(unique.map(\.id) == ["b","c"])
         var grokRow: [String:Any] = ["id":"sample","title":"Test thread","notificationsEnabled":false,"lastActivityAt":4000.0]
         for field in ["hasUnread","unreadCount","unreadThreadCount"] {
             var unreadRow = grokRow
@@ -27,7 +26,7 @@ import AppKit
         grokRow["isHiddenFromSidebar"] = true
         grokRow["hasUnread"] = true
         precondition(GrokStatus.chats(from:[grokRow]).isEmpty)
-        print("PASS muted Grok conversation remains in rail across unread indicators and clears after reading")
+        print("PASS muted Grok conversation is detected across unread indicators and clears after reading")
         let chat = UUID().uuidString
         for (id,url) in [(chat,"codex://threads/" + chat),("local_"+chat,"claude://code/continue?session=local_"+chat),
                          ("grok-"+chat,"grokbot://app/v1/agent?id="+chat),("cursor-"+chat,"cursor://anysphere.cursor-deeplink/agent?id="+chat)] {

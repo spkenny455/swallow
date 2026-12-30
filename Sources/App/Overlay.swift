@@ -33,7 +33,6 @@ struct Entry: Identifiable {
     var splitFrames: [AXUIElement:WindowSplit] = [:]
     var livePins: [Int:AXUIElement] = [:]
     @Published var attention: [Entry] = []
-    @Published var railNotifications: [AttentionItem] = []
     @Published var returnWindow: WindowTarget?
     @Published var tripNotice = ""
     var lastWorkingApp: NSRunningApplication?
@@ -59,7 +58,6 @@ struct Entry: Identifiable {
 
     func acknowledge(_ id:String, event expected:String? = nil) {
         guard let event = expected ?? currentEvents[id], currentEvents[id] == nil || currentEvents[id] == event else { return }
-        railNotifications.removeAll { $0.id == id && $0.status != "Needs input" && $0.eventID == event }
         acknowledged[id] = event
         UserDefaults.standard.set(acknowledged,forKey:"acknowledgedEvents")
         attention.removeAll { $0.id == id }
@@ -214,8 +212,6 @@ struct Entry: Identifiable {
             let data = await Task.detached(priority: .utility) { AgentData.read() }.value
             guard !Task.isCancelled else { return }
             let candidates = (data.attention ?? []) + data.claude.chats + data.cursor + data.grok.chats
-            let rail = AttentionItem.notifications(candidates,since:notificationStart,acknowledged:acknowledged,keepOpenRequests:true)
-            if rail != railNotifications { railNotifications = rail }
             let pending = AttentionItem.notifications(candidates,since:notificationStart,acknowledged:acknowledged)
             currentEvents = Dictionary(pending.map { ($0.id,$0.eventID) },uniquingKeysWith: { first,_ in first })
             attention = pending.map { item in

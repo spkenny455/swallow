@@ -392,17 +392,9 @@ extension Coordinator {
             for _ in 0..<40 where !focused(alpha) { try? await Task.sleep(nanoseconds:50_000_000) }
             precondition(focused(alpha))
             let liveID = CommandLine.arguments.last.flatMap { UUID(uuidString:$0) == nil ? nil : $0 }
-            let item: AttentionItem
-            if let liveID {
+            if liveID != nil {
                 state.refreshAgents()
                 for _ in 0..<100 where !state.finishedReadingUsage { try? await Task.sleep(nanoseconds:50_000_000) }
-                guard let reply = state.railNotifications.first(where:{ $0.id == liveID && $0.status == "Unread reply" }) else {
-                    print("Test conversation absent from rail notifications"); exit(12)
-                }
-                item = reply
-            } else {
-                item = AttentionItem(id:"grok-fixture",name:"Review launch deck",status:"Needs input",activity:1,request:"Approve the outline")
-                state.railNotifications = [item]
             }
             edgeRail.setExpanded(true)
             try? await Task.sleep(nanoseconds:350_000_000)
@@ -412,33 +404,30 @@ extension Coordinator {
                 for child in view.subviews { if let match = find(name,in:child) { return match } }
                 return nil
             }
-            let subtitle = item.agent.name + " · " + item.requestLabel
-            guard find("Notifications",in:surface) != nil,
-                  let row = find(item.name + ", " + subtitle,in:surface) as? NSButton else { exit(13) }
-            if liveID != nil {
-                row.performClick(nil)
-                for _ in 0..<100 where state.returnWindow == nil || NSWorkspace.shared.frontmostApplication?.bundleIdentifier != item.agent.bundle {
+            precondition(find("Notifications",in:surface) == nil)
+            if let liveID {
+                guard let entry = state.attention.first(where:{ $0.id == liveID }) else { exit(12) }
+                entry.run()
+                for _ in 0..<100 where state.returnWindow == nil {
                     try? await Task.sleep(nanoseconds:50_000_000)
                 }
-                precondition(NSWorkspace.shared.frontmostApplication?.bundleIdentifier == item.agent.bundle)
-                precondition(!state.railNotifications.contains { $0.id == item.id })
-                print("Verified live unread reply appeared in the rail and its button opened Codex.")
+                precondition(!state.attention.contains { $0.id == liveID })
             } else {
+                let item = AttentionItem(id:"grok-fixture",name:"Review launch deck",status:"Needs input",activity:1,request:"Approve the outline")
                 state.openConversation(item,link:URL(string:"swallow-fixture://threads/beta")!,app:app)
                 for _ in 0..<60 where state.returnWindow == nil || !focused(beta) { try? await Task.sleep(nanoseconds:50_000_000) }
-                precondition(focused(beta) && state.railNotifications.count == 1)
-                state.railNotifications = []
+                precondition(focused(beta))
             }
             precondition(state.returnWindow?.title == alpha.name)
             edgeRail.update()
-            precondition(find(item.name + ", " + subtitle,in:surface) == nil)
+            precondition(find("Notifications",in:surface) == nil)
             guard let button = find("Return to " + alpha.name,in:surface) as? NSButton else { exit(10) }
             button.performClick(nil)
             for _ in 0..<40 where !focused(alpha) { try? await Task.sleep(nanoseconds:50_000_000) }
             precondition(focused(alpha) && state.returnWindow == nil)
             edgeRail.update()
             precondition(find("Return to " + alpha.name,in:surface) == nil)
-            print("Verified exact window return from a native conversation link, pending row, resolution and return control.")
+            print("Verified exact window return from a native conversation link, without sidebar notifications.")
             NSApp.terminate(nil)
             return
         }

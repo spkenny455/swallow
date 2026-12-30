@@ -33,17 +33,11 @@ struct AttentionItem: Equatable {
         return (name,bundle,link.url)
     }
 
-    var requestLabel: String {
-        guard status == "Needs input" else { return "New reply" }
-        let prompt = request?.split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ") ?? ""
-        return prompt.isEmpty ? "Input requested" : prompt
-    }
-
     var eventID: String { "\(status):\(activity)" }
 
-    static func notifications(_ candidates: [Self], since start: Double, acknowledged: [String:String], keepOpenRequests:Bool = false) -> [Self] {
+    static func notifications(_ candidates: [Self], since start: Double, acknowledged: [String:String]) -> [Self] {
         let eligible = candidates.filter { item in
-            if item.status == "Needs input" { return keepOpenRequests || acknowledged[item.id] != item.eventID }
+            if item.status == "Needs input" { return acknowledged[item.id] != item.eventID }
             return item.activity >= start && acknowledged[item.id] != item.eventID
         }
         var seen = Set<String>()

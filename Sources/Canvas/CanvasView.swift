@@ -336,6 +336,13 @@ import UniformTypeIdentifiers
         item.text = editor.string
         if item.text.isEmpty && item.frame.size == .zero { return }
         item.frame.size = noteSize(item)
+        // AppKit can leave the live editor at its one-line height after a paste.
+        // Resize it in the same edit, before the next display pass.
+        let height = ceil(max(32,item.frame.height) * editor.scale)
+        if editor.frame.height != height {
+            editor.setFrameSize(CGSize(width:editor.frame.width,height:height))
+            editor.needsDisplay = true
+        }
         editing = item
         session.changeItems(record:false) { items in
             if let i = items.firstIndex(where:{ $0.id == item.id }) { items[i] = item }

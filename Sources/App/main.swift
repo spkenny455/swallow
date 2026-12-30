@@ -221,7 +221,7 @@ import UserNotifications
         state.$windows.combineLatest(state.$pins).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.edgeRail.update()
         }.store(in: &edgeObservers)
-        state.$usage.combineLatest(state.$railNotifications,state.$returnWindow,state.$tripNotice).combineLatest(state.$finishedReadingUsage.removeDuplicates()).receive(on: DispatchQueue.main).sink { [weak self] _ in
+        state.$usage.combineLatest(state.$returnWindow,state.$tripNotice,state.$finishedReadingUsage.removeDuplicates()).receive(on: DispatchQueue.main).sink { [weak self] _ in
             self?.edgeRail.update()
         }.store(in: &edgeObservers)
         // Avoid leaving a live crop visible when the Mac changes users or sleeps.

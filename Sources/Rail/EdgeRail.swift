@@ -770,10 +770,7 @@ private final class SlotMenuItem: NSMenuItem {
         if detailsVisible && !ordered.contains(where:{ $0.entry.id == selectedID }) { mark(ordered.first?.entry.id) }
         let budgets = BudgetProvider.allCases.filter { state.usage[$0.rawValue] != nil }
         let budgetHeight = CGFloat(max(1,budgets.count))*22 + 36
-        let requestHeight: CGFloat = 38
-        let documentHeight = CGFloat(state.railNotifications.count) * requestHeight
-        let waitingHeight = min(documentHeight, max(requestHeight, floor(area.height / (4 * requestHeight)) * requestHeight))
-        let footerHeight = budgetHeight + (agentAccess == nil ? 0 : 34) + (state.railNotifications.isEmpty ? 0 : 22 + waitingHeight + 4)
+        let footerHeight = budgetHeight + (agentAccess == nil ? 0 : 34)
             + (state.returnWindow == nil ? 0 : 29) + (state.tripNotice.isEmpty ? 0 : 20)
         let listHeight = min(pitch*CGFloat(ordered.count),max(pitch,area.height-footerHeight-42))
         let cardHeight = 32 + listHeight + footerHeight
@@ -878,8 +875,7 @@ private final class SlotMenuItem: NSMenuItem {
             scroll.reflectScrolledClipView(scroll.contentView)
         }
         let metrics = budgets.map(\.rawValue).joined() + String(state.finishedReadingUsage)
-        let footerKey = ([metrics, String(Double(waitingHeight)), state.returnWindow?.title ?? "", state.tripNotice] +
-                         state.railNotifications.flatMap { [$0.id,$0.name,$0.requestLabel] }).joined(separator:"\u{1f}")
+        let footerKey = [metrics, state.returnWindow?.title ?? "", state.tripNotice].joined(separator:"\u{1f}")
         if footerKey != budgetKey {
             budgetKey = footerKey
             budgetValues.removeAll()
@@ -917,39 +913,6 @@ private final class SlotMenuItem: NSMenuItem {
                 footer.addSubview(empty)
             }
             var y = budgetHeight
-            if !state.railNotifications.isEmpty {
-                let heading = labelAt("Notifications",x:12,width:cardWidth-24,size:10,secondary:true)
-                heading.frame.origin.y = y
-                footer.addSubview(heading)
-                y += 20
-                let viewport = NSScrollView(frame:NSRect(x:8,y:y,width:cardWidth-16,height:waitingHeight))
-                viewport.drawsBackground = false
-                viewport.scrollerStyle = .overlay
-                viewport.hasVerticalScroller = documentHeight > waitingHeight
-                let list = FlippedList(frame:NSRect(x:0,y:0,width:viewport.contentSize.width,height:documentHeight))
-                viewport.documentView = list
-                footer.addSubview(viewport)
-                for (i,item) in state.railNotifications.enumerated() {
-                    let subtitle = item.agent.name + " · " + item.requestLabel
-                    let button = RailButton(item.name + ", " + subtitle) { [weak self] in self?.state.visit(item) }
-                    button.toolTip = item.name + "\n" + subtitle
-                    button.frame = NSRect(x:0,y:CGFloat(i)*requestHeight,width:list.bounds.width,height:requestHeight)
-                    let icon = NSImageView(frame:NSRect(x:5,y:11,width:16,height:16))
-                    icon.image = state.applicationIcon(item.agent.bundle)
-                        ?? NSImage(systemSymbolName:"bubble.left",accessibilityDescription:nil)
-                    button.addSubview(icon)
-                    let title = labelAt(item.name,x:29,width:button.frame.width-42,size:12)
-                    title.frame.origin.y = 19
-                    button.addSubview(title)
-                    let detail = labelAt(subtitle,x:29,width:button.frame.width-42,size:10,secondary:true)
-                    detail.frame.origin.y = 3
-                    button.addSubview(detail)
-                    button.entered = { [weak button] in button?.mark(true) }
-                    button.exited = { [weak button] in button?.mark(false) }
-                    list.addSubview(button)
-                }
-                y += waitingHeight + 6
-            }
             if let origin = state.returnWindow {
                 let title = "Return to " + origin.title
                 let back = RailButton(title) { [weak self] in self?.state.returnFromConversation() }
