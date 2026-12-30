@@ -15,7 +15,7 @@
 
 Pin your editor to **1**, Claude Code to **2** and your browser to **3**. While Claude works, stay in your editor. When you need the terminal, tap <kbd>Left ⌘</kbd> then <kbd>2</kbd>. Double-tap <kbd>Left ⌘</kbd> to come right back.
 
-Swallow lives at the edge of your Mac. Check your remaining OpenAI, Claude and Grok budgets and reset times wherever usage data is available.
+Swallow lives at the edge of your Mac. Open the sidebar to [check your remaining agent budgets](#agent-budgets).
 
 <table>
 <tr><td width="50%" valign="top">
@@ -45,6 +45,15 @@ Enable desktop notifications in the Swallow menu for replies and requests for in
 
 </td></tr>
 </table>
+
+## Agent budgets
+
+Tap and release <kbd>Left ⌘</kbd> and look under **Budget left**. The percentage shows how much you have left. **Resets** shows the time until the limit resets. Click a provider’s row for details.
+
+Swallow 0.1.11 supports both the updated Grok Bot 1.17.0 usage report and the older format. The Grok row uses the active account’s weekly report stored on your Mac.
+
+- **Last known** means the Grok report is at least an hour old. The percentage reflects that report.
+- **Unavailable** means Swallow can’t find a usable report for the current period. If you’re running an older Swallow version, choose **Check for Updates…** from the menu bar.
 
 ## Install and run
 
