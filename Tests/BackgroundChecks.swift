@@ -10,9 +10,40 @@ import CoreGraphics
         defer { try? fm.removeItem(at:home) }
         railMotion()
         try imageCrops()
+        try grokUsage(home)
         try budgets(home)
         try reports(home)
         try await canvas(home)
+    }
+
+    private static func grokUsage(_ home:URL) throws {
+        let dir = home.appendingPathComponent("Library/Application Support/Grok Bot/sand-client-persistence")
+        try FileManager.default.createDirectory(at:dir,withIntermediateDirectories:true)
+        // Fixed filenames generated independently from a synthetic account.
+        let slot = "account-12345678-1111-2222-3333-444444444444"
+        let key = "sand.client.slice.account." + slot + ".weekly-usage.cache"
+        let meta = dir.appendingPathComponent("onqw4zbomnwgszlooqxhg3djmnss4y3mnfsw45bnnvsxiyjomfrwg33vnz2c243mn52a.blob")
+        let old = dir.appendingPathComponent("onqw4zbomnwgszlooqxhg3djmnss4yldmnxxk3tufzqwgy3povxhiljrgiztinjwg44c2mjrgeys2mrsgizc2mztgmzs2nbugq2dinbugq2dinbufz3wkzllnr4s25ltmftwkltdmfrwqzi.blob")
+        let new = dir.appendingPathComponent("nahrykwa3w6rcdiu5nxp5r5b5q3gfnribbvkbtomnsbipmlfkmhq.kblob")
+        try JSONEncoder().encode(["value":slot]).write(to:meta)
+        let data = #"{"schemaVersion":3,"value":{"reading":{"readAtMs":1700000000000,"usage":{"percentUsed":7.94,"hasNonZeroIncludedLimit":true,"nextResetMs":1700200000000}}}}"#
+        func read() -> UsageWindow? { GrokStatus.read(home:home,usageOnly:true).usage.first }
+        try Data(data.replacingOccurrences(of:"7.94",with:"30").utf8).write(to:old)
+        precondition(read()?.remaining == 70)
+        for header in ["\"wrong-account\"\n","garbage",""] {
+            try Data((header + data).utf8).write(to:new)
+            precondition(read() == nil)
+        }
+        try Data(("\"" + key + "\"\n" + data).utf8).write(to:new)
+        precondition(read()?.remaining == 92 && read()?.resets == Date(timeIntervalSince1970:1700200000))
+        try FileManager.default.removeItem(at:old)
+        precondition(read()?.remaining == 92)
+        // The 135-character filename itself still uses the original format.
+        try JSONEncoder().encode(["value":"12345678-1111-2222-3333-444444444444"]).write(to:meta)
+        precondition(read() == nil)
+        try Data(data.utf8).write(to:dir.appendingPathComponent("onqw4zbomnwgszlooqxhg3djmnss4yldmnxxk3tufyytemzugu3doobngeytcmjngizdemrngmztgmzngq2dinbugq2dinbugq2c453fmvvwy6jnovzwcz3ffzrwcy3imu.blob"))
+        precondition(read()?.remaining == 92)
+        print("PASS Grok legacy and framed usage, precedence, account validation and reset")
     }
 
     private static func railMotion() {
